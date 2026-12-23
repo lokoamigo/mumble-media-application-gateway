@@ -53,7 +53,7 @@ With mumpeer set, the direct way is off unless you turn it on or give public add
 
 ## 4. Run it
 
-**Docker**: `deploy/compose.yml`, with `deploy/example.env` as `.env`. It uses host networking, so that Ice, mumpeer's API and the UDP ports need no mapping.
+**Docker**: `deploy/compose.yml`, with `deploy/example.env` as `.env`. It uses host networking, so that Ice, mumpeer's API and the UDP ports need no mapping. Built images are at `ghcr.io/lokoamigo/mumble-media-application-gateway`, tagged `latest` and `sha-<commit>`.
 
 **systemd**: put the checkout in `/opt/mumble-media-application-gateway`, run `npm ci --omit=dev`, the settings in `/etc/mumble-media-application-gateway.env` (mode 0600), and install `deploy/mumble-media-application-gateway.service`.
 
