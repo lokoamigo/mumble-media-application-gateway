@@ -1,4 +1,4 @@
-# mumble-media-server
+# mumble-media-application-gateway
 
 Music, radio and video for the channels of a stock [Mumble](https://www.mumble.info/) server, shown and controlled in [mumh5](https://github.com/licentiapoetica/mumh5). The server fetches, decodes and sends the media once per channel, everyone hears the same thing at the same time, and it goes on after the person who started it has left.
 

@@ -1,12 +1,12 @@
 {
-  "name": "mumble-media-server",
+  "name": "mumble-media-application-gateway",
   "version": "0.1.0",
   "description": "Shared audio and video playback for the channels of a stock Mumble server, without bots",
   "license": "GPL-2.0-or-later",
   "private": true,
   "type": "module",
   "main": "src/main.ts",
-  "bin": { "mumble-media-server": "src/main.ts" },
+  "bin": { "mumble-media-application-gateway": "src/main.ts" },
   "engines": { "node": ">=22.18" },
   "scripts": {
     "start": "node src/main.ts",

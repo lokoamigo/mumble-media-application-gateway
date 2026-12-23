@@ -55,7 +55,7 @@ With mumpeer set, the direct way is off unless you turn it on or give public add
 
 **Docker**: `deploy/compose.yml`, with `deploy/example.env` as `.env`. It uses host networking, so that Ice, mumpeer's API and the UDP ports need no mapping.
 
-**systemd**: put the checkout in `/opt/mumble-media-server`, run `npm ci --omit=dev`, the settings in `/etc/mumble-media-server.env` (mode 0600), and install `deploy/mumble-media-server.service`.
+**systemd**: put the checkout in `/opt/mumble-media-application-gateway`, run `npm ci --omit=dev`, the settings in `/etc/mumble-media-application-gateway.env` (mode 0600), and install `deploy/mumble-media-application-gateway.service`.
 
 Check with `curl https://voice.example.com/media/v1/capabilities`. Then, in mumh5: right-click a channel > Media player, with Mumble's Write permission there.
 

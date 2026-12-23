@@ -18,7 +18,7 @@ All paths may be below any prefix. Every origin may read them (CORS), since acce
 
 | | |
 |---|---|
-| `GET v1/capabilities` | `{"service":"mumble-media-server","version","api":[1],"features":[…]}` |
+| `GET v1/capabilities` | `{"service":"mumble-media-application-gateway","version","api":[1],"features":[…]}` |
 | `GET health` | 200 when Mumble is reachable |
 | `GET v1/art/<id>` | cover as JPEG |
 | `PUT v1/channels/<id>/files?name=<name>` | upload; body is the file, `Authorization: Bearer <token of welcome>`; 201 with the library entry |

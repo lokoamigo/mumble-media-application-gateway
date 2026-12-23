@@ -6,7 +6,7 @@ import { Readable } from 'node:stream';
 import { MediaError } from '../errors.ts';
 import type { NetGuard } from './guard.ts';
 
-export const USER_AGENT = 'mumble-media-server';
+export const USER_AGENT = 'mumble-media-application-gateway';
 const MAX_HEAD = 32 * 1024;
 const MAX_REDIRECTS = 5;
 

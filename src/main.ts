@@ -47,7 +47,7 @@ async function main(config: Config): Promise<void> {
   const server = createServer(config, service, store);
   server.on('error', e => { log.error(errorText(e)); void stop(1); });
   server.listen(config.listenPort, config.listenHost, () => {
-    log.info(`mumble-media-server ${VERSION} on ${config.listenHost}:${config.listenPort}, announced as ${config.publicUrl}`);
+    log.info(`mumble-media-application-gateway ${VERSION} on ${config.listenHost}:${config.listenPort}, announced as ${config.publicUrl}`);
     void relay?.start();
     mumble.start();
   });

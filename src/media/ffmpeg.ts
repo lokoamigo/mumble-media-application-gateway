@@ -20,7 +20,7 @@ export function inputArgs(input: Input): string[] {
     case 'pipe': return ['-protocol_whitelist', 'pipe', '-format_whitelist', `${FILE_FORMATS},mpegts`, ...(input.format ? ['-f', input.format] : []), '-i', 'pipe:0'];
     case 'net': return [
       '-protocol_whitelist', 'http,https,tls,tcp,httpproxy,crypto', '-format_whitelist', NET_FORMATS,
-      '-user_agent', 'mumble-media-server', '-rw_timeout', '15000000', '-i', input.url
+      '-user_agent', 'mumble-media-application-gateway', '-rw_timeout', '15000000', '-i', input.url
     ];
   }
 }

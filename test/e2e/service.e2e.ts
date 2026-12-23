@@ -150,7 +150,7 @@ try {
   step('service started');
 
   const capabilities = await (await fetch(`http://127.0.0.1:${LISTEN}/any/prefix/v1/capabilities`)).json() as any;
-  assert.deepEqual([capabilities.service, capabilities.api], ['mumble-media-server', [1]]);
+  assert.deepEqual([capabilities.service, capabilities.api], ['mumble-media-application-gateway', [1]]);
   const boss = await new MediaClient(admin).connect();
   const one = await new MediaClient(u1).connect();
   const two = await new MediaClient(u2).connect();

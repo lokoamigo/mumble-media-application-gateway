@@ -17,7 +17,7 @@ export interface LinkIdentity { cert: string; key: string; hash: string }
 export function linkIdentity(now = Date.now()): LinkIdentity {
   const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
   const algorithm = seq(oid('2a8648ce3d040302')); // ecdsa-with-SHA256
-  const name = seq(der(0x31, seq(oid('550403'), der(0x0c, Buffer.from('mumble-media-server')))));
+  const name = seq(der(0x31, seq(oid('550403'), der(0x0c, Buffer.from('mumble-media-application-gateway')))));
   const serial = randomBytes(12);
   serial[0] = (serial[0] & 0x7f) | 0x40;
   const body = seq(
@@ -26,7 +26,7 @@ export function linkIdentity(now = Date.now()): LinkIdentity {
   );
   const cert = seq(body, algorithm, der(3, Buffer.from([0]), sign('sha256', body, privateKey)));
   return {
-    cert: `-----BEGIN CERTIFICATE-----\n${cert.toString('base64').replace(/.{64}/g, '$&\n')}\n-----END CERTIFICATE-----\n`,
+    cert: `-----BEGIN CERTIFICATE-----\n${cert.toString('base64').match(/.{1,64}/g)!.join('\n')}\n-----END CERTIFICATE-----\n`,
     key: privateKey.export({ type: 'pkcs8', format: 'pem' }) as string,
     hash: createHash('sha1').update(cert).digest('hex')
   };

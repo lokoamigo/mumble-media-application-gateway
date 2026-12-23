@@ -87,7 +87,7 @@ export class Service {
   }
 
   capabilities() {
-    return { service: 'mumble-media-server', version: VERSION, api: API_VERSIONS, features: [...FEATURES, ...(this.config.youtube.on ? ['youtube'] : [])], ready: !!this.mumble.snapshot };
+    return { service: 'mumble-media-application-gateway', version: VERSION, api: API_VERSIONS, features: [...FEATURES, ...(this.config.youtube.on ? ['youtube'] : [])], ready: !!this.mumble.snapshot };
   }
 
   private routes(): string[] { return [...(this.relay?.status ? ['relay'] : []), ...(this.config.direct ? ['direct'] : [])]; }
