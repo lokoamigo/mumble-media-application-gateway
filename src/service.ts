@@ -109,7 +109,8 @@ export class Service {
       if (c.name !== user.name) c.name = user.name;
       if (c.listening && c.listening.room.id !== user.channel) this.stopListening(c, 'left-channel');
     }
-    for (const room of this.rooms.values()) room.tick();
+    const occupied = new Set([...s.users.values()].map(u => u.channel));
+    for (const [id, room] of this.rooms) room.tick(occupied.has(id));
     if (++this.round % RIGHTS_EVERY === 0) for (const id of this.rooms.keys()) this.mark(id);
   }
 

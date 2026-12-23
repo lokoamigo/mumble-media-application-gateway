@@ -2,6 +2,7 @@
 // already encoded packets, so another listener costs encryption and bandwidth but no encoding.
 import { MediaStreamTrack, RTCPeerConnection, useH264, useOPUS, useVP8, type RTCRtpSender } from 'werift';
 import type { Config } from '../config.ts';
+import { MediaError } from '../errors.ts';
 import { logger } from '../log.ts';
 import { RelayLink, SERVER_SIDE } from '../relay/link.ts';
 import type { MediaKind } from './pipeline.ts';
@@ -41,6 +42,8 @@ export class Peer {
     this.publicIps = config.publicIps;
     this.pc = new RTCPeerConnection({
       iceServers: [], iceUseDefaultStunServer: false, iceUseIpv6: !link,
+      // Sound and picture on one port from the start; otherwise each has its own until the answer comes
+      bundlePolicy: 'max-bundle',
       ...(link ? { iceInterfaceAddresses: { udp4: '127.0.0.1' } } : { icePortRange: config.udpPorts }),
       codecs: {
         audio: [useOPUS({ parameters: `minptime=10;useinbandfec=1;stereo=1;sprop-stereo=1;maxaveragebitrate=${config.audioKbps * 1000}` })],
@@ -65,6 +68,7 @@ export class Peer {
       this.link.connect(ports[0]);
       return withCandidates(sdp, [SERVER_SIDE]);
     }
+    if (!ports.length) { log.warn('no free UDP port for another listener; MEDIA_UDP_PORTS is too small'); throw new MediaError('server-busy'); }
     // Behind one-to-one NAT (or in a container) the machine does not know its public address
     if (this.publicIps.length) return withCandidates(sdp, this.publicIps.flatMap(ip => ports.map(port => ({ ip, port }))));
     return sdp;

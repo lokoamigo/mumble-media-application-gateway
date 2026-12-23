@@ -2,6 +2,27 @@
 
 The service belongs on the host of the Mumble server, or in the same private network: Ice is not encrypted.
 
+```mermaid
+flowchart LR
+  client["mumh5"]
+  subgraph host["Host"]
+    proxy["Reverse proxy<br/>TCP 443"]
+    gw["Gateway<br/>127.0.0.1:8470"]
+    murmur["Mumble server<br/>TCP and UDP 64738"]
+    relay["mumpeer<br/>its public port"]
+  end
+
+  client -->|"HTTPS, WSS"| proxy --> gw
+  client -->|"voice, chat"| murmur
+  gw -->|"Ice, TCP 6502<br/>never public"| murmur
+  gw -->|"API, TCP 7480<br/>never public"| relay
+  client <-->|"way 1: relay"| relay
+  gw <-->|"media"| relay
+  client <-->|"way 2: direct,<br/>UDP 50000-50199"| gw
+```
+
+The ports are the defaults. One of the two ways for the media is enough.
+
 ## 1. Ice in Murmur
 
 ```ini
@@ -47,13 +68,13 @@ Then `MEDIA_PUBLIC_URL=https://voice.example.com/media`. Use the host name of th
 At least one of:
 
 - **mumpeer**: `MUMPEER_API` and `MUMPEER_API_SECRET`, as in mumbot's configuration. Listeners do not see the media server's address and it does not see theirs. See [mumpeer.md](mumpeer.md) for its limits.
-- **Direct UDP**: `MEDIA_DIRECT=on`, open `MEDIA_UDP_PORTS` in the firewall (one port per listener), and set `MEDIA_PUBLIC_IPS` when the host is behind NAT or in Docker without host networking.
+- **Direct UDP**: `MEDIA_DIRECT=on`, open `MEDIA_UDP_PORTS` in the firewall (one port per listener, and some to spare for people who reconnect), and set `MEDIA_PUBLIC_IPS` when the host is behind NAT or in Docker without host networking.
 
 With mumpeer set, the direct way is off unless you turn it on or give public addresses.
 
 ## 4. Run it
 
-**Docker**: `deploy/compose.yml`, with `deploy/example.env` as `.env`. It uses host networking, so that Ice, mumpeer's API and the UDP ports need no mapping.
+**Docker**: `deploy/compose.yml`, with `deploy/example.env` as `.env`. It uses host networking, so that Ice, mumpeer's API and the UDP ports need no mapping. Built images are at `ghcr.io/lokoamigo/mumble-media-application-gateway`, tagged `latest` and `sha-<commit>`.
 
 **systemd**: put the checkout in `/opt/mumble-media-application-gateway`, run `npm ci --omit=dev`, the settings in `/etc/mumble-media-application-gateway.env` (mode 0600), and install `deploy/mumble-media-application-gateway.service`.
 
@@ -88,7 +109,6 @@ Check with `curl https://voice.example.com/media/v1/capabilities`. Then, in mumh
 | `MEDIA_MAX_UPLOAD_MB` | `1024` | one file |
 | `MEDIA_CHANNEL_STORAGE_MB`, `MEDIA_STORAGE_MB` | `5120`, `20480` | |
 | `MEDIA_MAX_QUEUE`, `MEDIA_MAX_LIBRARY` | `500`, `500` | entries per channel |
-| `MEDIA_IDLE_MINUTES` | `30` | pause after this long without listeners, `0` never |
 | `MEDIA_FFMPEG`, `MEDIA_FFPROBE` | from `PATH` | |
 | `MEDIA_LOG` | `info` | `debug`, `info`, `warn`, `error` |
 

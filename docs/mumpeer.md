@@ -13,6 +13,25 @@ mumpeer does not know Mumble logins. It forwards between two certificate hashes 
 
 ## One listener
 
+```mermaid
+sequenceDiagram
+  participant C as mumh5
+  participant S as Service
+  participant R as mumpeer
+  C->>S: join, routes
+  Note over S: rights, limits,<br/>throwaway certificate
+  S->>R: POST /v1/pairs: both certificate hashes
+  R-->>S: pair token
+  S->>R: opens its side of the pair
+  S-->>C: offer, relay address, fingerprint, token
+  C->>R: opens its side with its Mumble certificate
+  C->>S: answer
+  S->>R: WebRTC, encrypted end to end
+  R->>C: forwarded
+  Note over C,S: until leave, or the right is lost
+  S->>R: DELETE /v1/peers/{hash}
+```
+
 1. mumh5 asks to `join` and names the routes it accepts.
 2. The service checks the rights, makes a throwaway certificate, and registers a pair of that certificate and the listener's Mumble certificate (`POST /v1/pairs`, `use: "screen_share"`, the purpose mumpeer has for media between two sides).
 3. The listener gets the relay's address, fingerprint and the pair token over its authenticated connection. The token works only with that listener's own certificate and only for this pair.
