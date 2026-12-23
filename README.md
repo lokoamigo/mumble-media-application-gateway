@@ -7,6 +7,7 @@ There is no bot: the service runs beside Murmur and talks to it only through its
 - **Audio**: MP3, AAC, M4A, Ogg, Opus, FLAC, WAV; direct HTTP(S) addresses and uploads
 - **Radio**: Icecast, SHOUTcast, HLS, M3U and PLS, titles from ICY metadata, limited reconnects
 - **Video**: MP4, WebM, HLS, live streams; one encode per channel, no matter how many watch
+- **YouTube and YouTube Music**: links in the same queue; the service keeps the time, YouTube's embedded player in each client plays them
 - **Per channel**: queue, library, favorites, playlists, repeat, shuffle, volume limit, and who may listen, control, queue, add sources and manage, by Mumble group or permission
 - **Transport**: WebRTC (DTLS-SRTP), directly or through [mumpeer](https://github.com/Mumcord/mumpeer), which needs no change
 
@@ -42,4 +43,4 @@ npm run test:e2e   # the whole service against a real Mumble server, see the hea
 
 ## License
 
-GPL-2.0-or-later, see [LICENSE](LICENSE). The service links [ZeroC Ice for JavaScript](https://github.com/zeroc-ice/ice), which is GPL-2.0. ffmpeg runs as a separate program.
+GPL-2.0-or-later, see [LICENSE](LICENSE). The service links [ZeroC Ice for JavaScript](https://github.com/zeroc-ice/ice), which is GPL-2.0. ffmpeg runs as a separate program. `src/ice/MumbleServer.ice` comes from [Mumble](https://github.com/mumble-voip/mumble) under the BSD license in [src/ice/LICENSE.mumble](src/ice/LICENSE.mumble).
