@@ -1,0 +1,45 @@
+# mumble-media-server
+
+Music, radio and video for the channels of a stock [Mumble](https://www.mumble.info/) server, shown and controlled in [mumh5](https://github.com/licentiapoetica/mumh5). The server fetches, decodes and sends the media once per channel, everyone hears the same thing at the same time, and it goes on after the person who started it has left.
+
+There is no bot: the service runs beside Murmur and talks to it only through its Ice interface. It never logs in, so it takes no user slot and no one sees it in a channel. The Mumble server stays unmodified, and other Mumble clients notice nothing.
+
+- **Audio**: MP3, AAC, M4A, Ogg, Opus, FLAC, WAV; direct HTTP(S) addresses and uploads
+- **Radio**: Icecast, SHOUTcast, HLS, M3U and PLS, titles from ICY metadata, limited reconnects
+- **Video**: MP4, WebM, HLS, live streams; one encode per channel, no matter how many watch
+- **Per channel**: queue, library, favorites, playlists, repeat, shuffle, volume limit, and who may listen, control, queue, add sources and manage, by Mumble group or permission
+- **Transport**: WebRTC (DTLS-SRTP), directly or through [mumpeer](https://github.com/Mumcord/mumpeer), which needs no change
+
+Off in every channel until someone with Mumble's Write permission turns it on in the channel's settings in mumh5.
+
+## Start
+
+Needs Node 22.18 or newer, ffmpeg with ffprobe, and a Mumble server with Ice on.
+
+```bash
+npm ci --omit=dev
+cp deploy/example.env .env      # set the address, the Ice secret and the relay
+node --env-file=.env src/main.ts
+```
+
+Docker, systemd, the reverse proxy and the ports are in [docs/deployment.md](docs/deployment.md).
+
+## Documentation
+
+- [Technical plan and architecture](docs/architecture.md)
+- [Deployment and all settings](docs/deployment.md)
+- [Protocol between client and service](docs/protocol.md)
+- [How mumpeer is used, and what had to change for it](docs/mumpeer.md)
+- [Limitations](docs/limitations.md)
+
+## Development
+
+```bash
+npm run check      # types
+npm test           # unit tests
+npm run test:e2e   # the whole service against a real Mumble server, see the head of the file
+```
+
+## License
+
+GPL-2.0-or-later, see [LICENSE](LICENSE). The service links [ZeroC Ice for JavaScript](https://github.com/zeroc-ice/ice), which is GPL-2.0. ffmpeg runs as a separate program.

@@ -1,0 +1,24 @@
+[Unit]
+Description=Media server for Mumble channels
+After=network-online.target mumble-server.service
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/opt/mumble-media-server
+EnvironmentFile=/etc/mumble-media-server.env
+Environment=MEDIA_DATA_DIR=/var/lib/mumble-media-server
+ExecStart=/usr/bin/node src/main.ts
+Restart=on-failure
+RestartSec=5
+DynamicUser=yes
+StateDirectory=mumble-media-server
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

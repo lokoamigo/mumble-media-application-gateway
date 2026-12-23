@@ -255,8 +255,9 @@ export class Service {
 
   private leave(c: Client): void { this.stopListening(c, 'closed'); this.clients.delete(c); }
   private close(c: Client, reason: string): void {
-    this.leave(c);
+    // First, so that the client knows why its media connection ends
     c.send({ t: 'bye', reason });
+    this.leave(c);
     c.socket.close(4001, reason);
   }
 

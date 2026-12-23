@@ -1,0 +1,71 @@
+# Protocol, version 1
+
+## Finding the service
+
+1. After login the client sends `UserState { session: <own>, plugin_identity: "mumh5-media:1:<nonce>" }`, the nonce being 32 random hex digits. Murmur does not send it to other users.
+2. The service sees it through Ice and has the server send this session a text message without an actor:
+
+   `mumh5-media-ticket:` + base64url of `{"v":[1],"n":"<nonce>","url":"https://media.example.com/media","ticket":"<43 characters>"}`
+
+   `v` lists the versions the service speaks. The client takes it only when there is no actor, the nonce is its current one, it knows a version, and the address is `https` (or `http` on loopback). It never shows the message.
+3. A ticket works once, for 60 seconds. A session gets at most 8 a minute. A client that lost its connection sets a new nonce, with growing pauses; without a service there is simply no answer.
+
+While connected, the nonce must stay in place: it is what ties the connection to this Mumble session.
+
+## HTTP
+
+All paths may be below any prefix. Every origin may read them (CORS), since access depends on tickets and tokens, never on cookies.
+
+| | |
+|---|---|
+| `GET v1/capabilities` | `{"service":"mumble-media-server","version","api":[1],"features":[…]}` |
+| `GET health` | 200 when Mumble is reachable |
+| `GET v1/art/<id>` | cover as JPEG |
+| `PUT v1/channels/<id>/files?name=<name>` | upload; body is the file, `Authorization: Bearer <token of welcome>`; 201 with the library entry |
+
+## WebSocket `v1/ws`
+
+JSON text frames. First `{"t":"hello","v":1,"ticket":"…"}`, answered by `welcome {token, routes, uploadMb, version, features}`, one `channel` per visible player, then `ready`.
+
+Pushed by the service:
+
+| `t` | |
+|---|---|
+| `channel` | `state`: everything shown for a channel (below) |
+| `gone` | `channel`: no player there any more, or not for this person |
+| `ended` | `id`, `channel`, `reason`: the media connection was ended |
+| `routes` | `routes`: subset of `relay`, `direct` |
+| `bye` | `reason`: the service closes the connection |
+
+Requests carry a number `n` and are answered with `{"t":"re","n","ok":true,"result"}` or `{"t":"re","n","ok":false,"error":"<code>"}`.
+
+| Request | Fields | Right |
+|---|---|---|
+| `join` | `channel`, `routes` (in order), `video` → `{id, route, sdp, relay?: {host, tcp, fp, token}}` | listen, in the channel |
+| `answer` | `id`, `sdp` | |
+| `view` | `video` | |
+| `leave` | | |
+| `play` `pause` `stop` `next` `previous` `jump` `seek` | `channel`, `rev` (= `playRev`), `item` / `position` | control |
+| `volume` `repeat` `shuffle` | `channel`, `value` / `mode` / `on` | control |
+| `queue.get` `queue.add` `queue.remove` `queue.move` `queue.clear` | `url` or `media`, `play`; `item`; `to`, `rev` (= `queueRev`) | listen to read, queue to change, source for a new `url`, control for `play` |
+| `library.get` `library.add` `library.edit` `library.remove` | `url`, `title`; `item`, `favorite` | listen to read, source to change |
+| `playlist.create` `rename` `remove` `add` `take` `move` `load` | `playlist`, `name`, `fromQueue`, `media`, `item`, `to`, `rev` (= `libraryRev`), `replace`, `play` | queue |
+| `settings.get` `settings.set` | `settings` | manage; the manage rule itself only with Mumble's Write |
+
+The service sends the changed state before the answer.
+
+### State of a channel
+
+`id`, `rights {listen, control, queue, source, manage}` (of this person), `allow {audio, video, external}`, `rev`, `playRev`, `queueRev`, `libraryRev`, `status` (`stopped`, `playing`, `paused`, `buffering`), `error`, `item {id, title, artist, kind, live, duration, art}`, `nowPlaying`, `position` (seconds, when sent), `seekable`, `volume`, `maxVolume` (percent), `repeat`, `shuffle`, `queueLength`, `listeners`, `viewers`.
+
+`rights` are for showing the right buttons. The service checks each request again.
+
+### Error codes
+
+`denied`, `disabled`, `not-in-channel`, `stale`, `too-fast`, `gone`, `empty`, `no-next`, `no-previous`, `not-seekable`, `bad-url`, `blocked-address`, `unreachable`, `unsupported`, `external-off`, `audio-off`, `video-off`, `not-allowed`, `queue-full`, `library-full`, `too-large`, `storage-full`, `server-busy`, `channel-full`, `no-route`, `no-certificate`, `relay-failed`, `connection-lost`, `relay-closed`, `source-failed`, `bad-rule`, `mumble-down`, `bad-request`, `unknown-request`. Clients treat unknown codes as a plain failure.
+
+## Media
+
+The service offers, the client answers without trickling. Opus in stereo (ask for it with `stereo=1` in the answer) and VP8 or H.264. Over the relay the listener is the low side of the pair and the service the high side, `192.0.2.2:40000` on lane 0, as in mumh5's screen shares.
+
+The position shown is the last `position` plus the time since it arrived, while `status` is `playing`.
