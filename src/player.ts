@@ -101,7 +101,7 @@ export class Player {
           this.touch();
         },
         title: text => { if (live() && text !== this.nowPlaying) { this.nowPlaying = text.slice(0, 200) || null; this.touch(); } },
-        ended: (ok, reason) => { if (live()) this.ended(item, ok, reason); }
+        ended: (ok, reason, code) => { if (live()) this.ended(item, ok, reason, code); }
       });
     }).catch(e => { if (live()) this.ended(item, false, errorText(e), e instanceof MediaError ? e.code : undefined); });
   }
@@ -117,7 +117,7 @@ export class Player {
     if (played > HEALTHY) this.attempt = 0;
     log.warn(`${item.title}: ${reason}`);
     // Refused for good: another try gives the same answer
-    const final = code === 'blocked-address' || code === 'bad-url' || code === 'unsupported' || code === 'not-allowed';
+    const final = code === 'blocked-address' || code === 'bad-url' || code === 'unsupported' || code === 'not-allowed' || code === 'not-embeddable';
     const limit = item.live ? RETRY_DELAYS.length : 2;
     if (final || this.attempt >= limit) {
       this.attempt = 0;

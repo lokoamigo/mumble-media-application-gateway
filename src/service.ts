@@ -17,6 +17,7 @@ import { RelayLink } from './relay/link.ts';
 import { Room, sameSource, type Shared } from './room.ts';
 import { newId, type Store } from './store.ts';
 import * as check from './validate.ts';
+import { parseYouTube } from './sources/youtube.ts';
 
 const log = logger('service');
 const HELLO_TIME = 10000;
@@ -86,7 +87,7 @@ export class Service {
   }
 
   capabilities() {
-    return { service: 'mumble-media-server', version: VERSION, api: API_VERSIONS, features: FEATURES, ready: !!this.mumble.snapshot };
+    return { service: 'mumble-media-server', version: VERSION, api: API_VERSIONS, features: [...FEATURES, ...(this.config.youtube.on ? ['youtube'] : [])], ready: !!this.mumble.snapshot };
   }
 
   private routes(): string[] { return [...(this.relay?.status ? ['relay'] : []), ...(this.config.direct ? ['direct'] : [])]; }
@@ -206,7 +207,7 @@ export class Service {
     const { player, doc } = room;
     const item = player.current;
     return {
-      id: room.id, rights, allow: { audio: doc.settings.audio, video: doc.settings.video, external: doc.settings.external },
+      id: room.id, rights, allow: { audio: doc.settings.audio, video: doc.settings.video, external: doc.settings.external, youtube: doc.settings.youtube && this.config.youtube.on },
       rev: player.rev, playRev: player.playRev, queueRev: player.queueRev, libraryRev: room.libraryRev,
       status: player.status, error: player.error, item: item && this.item(item, rights), nowPlaying: player.nowPlaying,
       position: Math.round(player.position() * 1000) / 1000, seekable: !!item && !item.live && item.duration != null,
@@ -219,6 +220,7 @@ export class Service {
     return {
       id: m.id, title: m.title, artist: m.artist, kind: m.kind, live: m.live, duration: m.duration, art: m.art, by: m.by, favorite: m.favorite, size: m.size,
       file: m.source.type === 'file' || undefined,
+      youtube: m.source.type === 'youtube' ? m.source.video : undefined,
       // Addresses can carry private keys; only those who may add sources see them
       url: rights.source && m.source.type === 'url' ? m.source.url : undefined
     };
@@ -291,6 +293,7 @@ export class Service {
       c.listening.room.player.refresh();
       return;
     }
+    if (type === 'report') return this.report(c, m);
     const channel = check.integer(m, 'channel', 0, 0x7fffffff);
     if (type.startsWith('settings.')) return this.settings(c, channel, type, m);
     if (type === 'join') return this.join(c, channel, m);
@@ -327,14 +330,25 @@ export class Service {
     }
   }
 
+  /** How the listener's own player gets on with a title from YouTube. */
+  private report(c: Client, m: Message): void {
+    if (!c.listening) throw new MediaError('gone');
+    c.listening.room.report(c.session, check.id(m, 'item'), {
+      ready: m.ready === true, live: m.live === true, failed: m.failed === true,
+      duration: m.duration == null ? undefined : check.number(m, 'duration', 1, 172800)
+    });
+  }
+
   /** Looks at an address someone gave; at most two at a time per person. */
-  private async probe(c: Client, room: Room, url: string): Promise<Media[]> {
+  private async probe(c: Client, room: Room, url: string): Promise<{ media: Media[]; partial: boolean }> {
     if (!room.doc.settings.external) throw new MediaError('external-off');
     if (c.probes >= 2) throw new MediaError('too-fast');
     c.probes++;
     try {
-      const found = await this.shared.prober.url(url);
-      for (const media of found) { const no = room.refuses(media); if (no) throw new MediaError(no); }
+      const link = parseYouTube(url);
+      if (link && !(room.doc.settings.youtube && this.config.youtube.on)) throw new MediaError('youtube-off');
+      const found = link ? await this.shared.youtube.find(link) : { media: await this.shared.prober.url(url), partial: false };
+      for (const media of found.media) { const no = room.refuses(media); if (no) throw new MediaError(no); }
       return found;
     } finally { c.probes--; }
   }
@@ -360,10 +374,10 @@ export class Service {
       case 'queue.add': {
         const play = m.play === true;
         if (play) await this.need(c, channel, 'control', true);
-        let media: Media[];
+        let media: Media[], partial = false;
         if (m.url != null) {
           await this.need(c, channel, 'source', true);
-          media = await this.probe(c, room, check.text(m, 'url', 2048));
+          ({ media, partial } = await this.probe(c, room, check.text(m, 'url', 2048)));
           // That took a while: the rights and the player may be gone by now
           room = await this.need(c, channel, 'source', true);
         } else {
@@ -373,7 +387,7 @@ export class Service {
           media = [found];
         }
         this.enqueue(c, room, media, play);
-        return { added: media.length };
+        return { added: media.length, partial };
       }
       case 'queue.remove': { const item = check.id(m, 'item'); if (!p.remove(i => i.id === item)) throw new MediaError('gone'); room.sweep(); return; }
       case 'queue.move': {
@@ -400,10 +414,10 @@ export class Service {
     switch (type) {
       case 'library.add': {
         const title = check.optionalText(m, 'title');
-        const media = await this.probe(c, room, check.text(m, 'url', 2048));
+        const { media, partial } = await this.probe(c, room, check.text(m, 'url', 2048));
         room = await this.need(c, channel, 'source', true);
         this.shelve(c, room, media.map((x, i) => ({ ...x, title: (i === 0 && media.length === 1 && title) || x.title })));
-        return { added: media.length };
+        return { added: media.length, partial };
       }
       case 'library.edit': {
         const item = found(room.doc.library, check.id(m, 'item'));
@@ -411,7 +425,7 @@ export class Service {
         if (m.artist != null) item.artist = check.optionalText(m, 'artist');
         if (m.favorite != null) item.favorite = check.flag(m, 'favorite');
         if (m.url != null && item.source.type === 'url' && m.url !== item.source.url) {
-          const [media] = await this.probe(c, room, check.text(m, 'url', 2048));
+          const { media: [media] } = await this.probe(c, room, check.text(m, 'url', 2048));
           room = await this.need(c, channel, 'source', true);
           Object.assign(item, { source: media.source, kind: media.kind, live: media.live, duration: media.duration, probed: media.probed, art: null });
           void room.findArt(item);
@@ -499,7 +513,7 @@ export class Service {
       const given = m.settings as Message | undefined;
       if (!given || typeof given !== 'object') throw new MediaError('bad-request');
       const next = structuredClone(room?.doc.settings ?? emptyDoc().settings);
-      for (const key of ['enabled', 'audio', 'video', 'external'] as const) if (given[key] != null) next[key] = check.flag(given, key);
+      for (const key of ['enabled', 'audio', 'video', 'external', 'youtube'] as const) if (given[key] != null) next[key] = check.flag(given, key);
       for (const key of ['defaultVolume', 'maxVolume'] as const) if (given[key] != null) next[key] = check.integer(given, key, 0, 100);
       next.defaultVolume = Math.min(next.defaultVolume, next.maxVolume);
       if (given.rules != null) {

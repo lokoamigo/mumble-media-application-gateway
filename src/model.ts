@@ -13,12 +13,13 @@ export interface Settings {
   audio: boolean;
   video: boolean;
   external: boolean;      // addresses on the internet; without it only uploaded files play
+  youtube: boolean;       // titles that each client plays from YouTube itself
   defaultVolume: number;  // 0 to 100, what a new session starts with
   maxVolume: number;
   rules: Rules;
 }
 
-export type Source = { type: 'url'; url: string; mirrors?: string[] } | { type: 'file'; file: string };
+export type Source = { type: 'url'; url: string; mirrors?: string[] } | { type: 'file'; file: string } | { type: 'youtube'; video: string };
 
 export interface Media {
   source: Source;
@@ -51,7 +52,7 @@ export interface ChannelDoc {
 }
 
 export const defaultSettings = (): Settings => ({
-  enabled: false, audio: true, video: true, external: true, defaultVolume: 70, maxVolume: 100,
+  enabled: false, audio: true, video: true, external: true, youtube: true, defaultVolume: 70, maxVolume: 100,
   rules: { listen: ['all'], control: ['perm:MuteDeafen'], queue: ['perm:MuteDeafen'], source: ['perm:MuteDeafen'], manage: ['perm:Write'] }
 });
 

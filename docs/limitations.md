@@ -1,7 +1,8 @@
 # Limitations
 
 - **Only mumh5 shows the player.** Other Mumble clients work as before but have no media.
-- **No DRM**, and no page addresses of video sites: an address must lead to a media file, a stream or a playlist.
+- **No DRM**, and no page addresses of video sites except YouTube: an address must lead to a media file, a stream or a playlist.
+- **YouTube** titles do not pass through this server. Every listener's client plays them in YouTube's own embedded player, so each of them connects to Google, titles whose owner forbids embedding do not play, and YouTube may ask for a sign-in, which often happens with a VPN. Listeners are a fraction of a second apart, not exact as with one stream. Without an API key a playlist gives its first 15 titles. Mixes and the private lists (liked, watch later) are not supported.
 - **Upload bandwidth grows with the listeners.** About 0.2 Mbit/s for sound and up to 2.7 Mbit/s with video at the default settings, each. Someone who hides the picture gets no video.
 - **One quality per channel.** There is no second, smaller encode for slow connections. Lower `MEDIA_VIDEO_KBPS` or `MEDIA_VIDEO_HEIGHT` for everyone.
 - **Video is encoded on the CPU** (VP8 by default). Expect roughly one to two cores per channel that plays 720p video. Sound needs very little.

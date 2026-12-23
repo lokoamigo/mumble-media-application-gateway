@@ -23,7 +23,7 @@ export interface RunHandlers {
   started(): void;
   title(text: string): void;
   /** ok: the medium played to its end */
-  ended(ok: boolean, reason: string): void;
+  ended(ok: boolean, reason: string, code?: string): void;
 }
 export interface Run { stop(): void }
 export interface RunOptions { resolved: Resolved; path?: string; seek: number; video: boolean; audio: boolean }

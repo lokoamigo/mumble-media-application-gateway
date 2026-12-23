@@ -80,6 +80,8 @@ Check with `curl https://voice.example.com/media/v1/capabilities`. Then, in mumh
 | `MEDIA_VIDEO_CODEC` | `vp8` | or `h264` |
 | `MEDIA_VIDEO_KBPS`, `_HEIGHT`, `_FPS` | `2500`, `720`, `30` | upper limits |
 | `MEDIA_AUDIO_KBPS` | `160` | |
+| `MEDIA_YOUTUBE` | `on` | `off`: no YouTube links. The server asks YouTube for names and thumbnails; the titles play in the listeners' clients |
+| `MEDIA_YOUTUBE_KEY` or `_FILE` | | key for the YouTube Data API, for playlists with more than 15 titles (up to 200) |
 | `MEDIA_MAX_CHANNELS` | `4` | playing at the same time |
 | `MEDIA_MAX_LISTENERS`, `_PER_CHANNEL` | `100`, `25` | |
 | `MEDIA_MAX_EGRESS_MBPS` | `200` | all listeners together |

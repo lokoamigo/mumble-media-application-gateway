@@ -4,11 +4,14 @@ import path from 'node:path';
 import type { Config } from './config.ts';
 import { MediaError } from './errors.ts';
 import { logger } from './log.ts';
+import { ClockRun, type Report } from './media/clock.ts';
 import { startRun, type MediaKind } from './media/pipeline.ts';
 import { Peer } from './media/peer.ts';
 import { Pacer, RtpJoiner } from './media/rtp.ts';
 import type { ChannelDoc, Media, Source } from './model.ts';
+import type { RunHandlers } from './media/pipeline.ts';
 import type { NetGuard } from './net/guard.ts';
+import type { YouTube } from './sources/youtube.ts';
 import { Player } from './player.ts';
 import type { Input } from './media/ffmpeg.ts';
 import type { Prober, Resolved } from './sources/probe.ts';
@@ -22,6 +25,7 @@ export interface Shared {
   guard: NetGuard;
   proxy: string;
   prober: Prober;
+  youtube: YouTube;
   store: Store;
   /** Whether another channel may start playing now */
   mayPlay(room: Room): boolean;
@@ -40,6 +44,7 @@ export class Room {
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
   private idleSince = Date.now();
   private gone = false;
+  private clock: ClockRun | null = null;
 
   constructor(shared: Shared, stored: StoredChannel) {
     this.shared = shared;
@@ -48,7 +53,7 @@ export class Room {
     this.player = new Player(stored.doc, {
       now: () => performance.now(),
       resolve: item => this.resolve(item),
-      run: (item, resolved, seek, on) => startRun(shared.config, shared.guard, shared.proxy, {
+      run: (item, resolved, seek, on) => resolved.input === 'clock' ? this.keepTime(item, on) : startRun(shared.config, shared.guard, shared.proxy, {
         resolved, seek, path: item.source.type === 'file' ? shared.store.filePath(item.source.file) : undefined,
         audio: stored.doc.settings.audio, video: stored.doc.settings.video
       }, on),
@@ -83,8 +88,9 @@ export class Room {
 
   /** Why the channel's settings refuse a medium, or null. */
   refuses(media: Pick<Media, 'source' | 'kind' | 'probed'>): string | null {
-    const { audio, video, external } = this.doc.settings;
-    if (media.source.type === 'url' && !external) return 'external-off';
+    const { audio, video, external, youtube } = this.doc.settings;
+    if (media.source.type !== 'file' && !external) return 'external-off';
+    if (media.source.type === 'youtube' && !(youtube && this.shared.config.youtube.on)) return 'youtube-off';
     if (!media.probed) return audio || video ? null : 'audio-off';
     if (media.kind === 'video' && !video) return 'video-off';
     if (media.kind === 'audio' && !audio) return 'audio-off';
@@ -98,6 +104,10 @@ export class Room {
       const streams = await this.shared.prober.streams({ type: 'file', path: this.shared.store.filePath(item.source.file) });
       return { input: 'file', url: '', live: false, streams };
     }
+    if (item.source.type === 'youtube') {
+      if (!item.art) void this.findArt(item);
+      return { input: 'clock', url: '', live: item.live, streams: { audio: 0, video: 0, cover: null, duration: item.duration, title: '', artist: '' } };
+    }
     let failure: unknown;
     for (const url of [item.source.url, ...item.source.mirrors ?? []]) {
       try {
@@ -108,6 +118,30 @@ export class Room {
       } catch (e) { failure = e; }
     }
     throw failure;
+  }
+
+  /** A title from YouTube: the clients play it, this only keeps the time. */
+  private keepTime(item: Media & { id: string }, on: RunHandlers): ClockRun {
+    return this.clock = new ClockRun(item.id, item.duration, this.listening, () => this.player.position(), on);
+  }
+
+  /** What a listener's own player says about the current title. */
+  report(session: number, itemId: string, r: Report): void {
+    const item = this.player.current;
+    if (!item || item.id !== itemId || item.source.type !== 'youtube' || this.clock?.item !== itemId) return;
+    if (r.live && !item.live) {
+      item.live = true;
+      item.duration = null;
+      this.clock.endless();
+      this.player.queueRev++;
+      this.player.refresh();
+    }
+    const duration = this.clock.report(session, item.live ? { ...r, duration: undefined } : r, this.listening);
+    if (duration == null) return;
+    for (const m of this.everything()) if (sameSource(m.source, item.source)) m.duration = duration;
+    this.libraryRev++;
+    this.player.queueRev++;
+    this.player.refresh();
   }
 
   private learn(item: Media & { id: string }, r: Resolved): void {
@@ -124,7 +158,9 @@ export class Room {
   async findArt(media: Media): Promise<void> {
     if (media.live || media.art) return;
     const { source } = media;
-    const input: Input = source.type === 'file' ? { type: 'file', path: this.shared.store.filePath(source.file) } : { type: 'net', url: source.url };
+    // YouTube's picture is fetched here once, so that showing it tells YouTube nothing about the clients
+    const input: Input = source.type === 'file' ? { type: 'file', path: this.shared.store.filePath(source.file) }
+      : { type: 'net', url: source.type === 'youtube' ? `https://i.ytimg.com/vi/${source.video}/hqdefault.jpg` : source.url };
     try {
       const streams = await this.shared.prober.streams(input);
       const jpeg = await this.shared.prober.art(input, streams);
@@ -212,4 +248,6 @@ export class Room {
 }
 
 export const sameSource = (a: Source, b: Source): boolean =>
-  a.type === 'url' ? b.type === 'url' && a.url === b.url : b.type === 'file' && a.file === b.file;
+  a.type === 'url' ? b.type === 'url' && a.url === b.url
+    : a.type === 'file' ? b.type === 'file' && a.file === b.file
+    : b.type === 'youtube' && a.video === b.video;

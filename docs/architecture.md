@@ -32,6 +32,10 @@ mumh5 ──HTTPS/WSS─ server.ts ── service.ts ── access.ts   rights o
 - `net/`: every outgoing connection goes through `guard.ts`, which resolves the name, refuses private, loopback, link-local and other special ranges, and connects to exactly the address it checked. ffmpeg has no network access of its own choosing: it gets a loopback proxy with a password that applies the same check to each request, redirects and HLS segments included.
 - `media/pipeline.ts`: ffmpeg writes Opus and VP8 (or H.264) as RTP to loopback. `RtpJoiner` keeps sequence numbers and timestamps continuous when a new run starts, so a title change or a seek needs no new connection.
 
+## YouTube
+
+YouTube hands its media only to its own players, and fetching it on the server would need someone's account cookies. So for these titles the server keeps the time (`media/clock.ts`) and each client plays them in YouTube's embedded player. A listener's WebRTC connection stays open meanwhile: rights, listener counts and a queue that mixes titles with files work as for everything else. Names come from YouTube's public oEmbed and feed addresses, through the same guard as all other requests.
+
 ## State and stale commands
 
 Every channel has revisions: `playRev` (what plays, position, status), `queueRev`, `libraryRev`. A command that depends on what the person saw carries the revision it was made for, and an outdated one is refused with `stale` instead of, for example, skipping two titles because two people clicked Next. The service pushes the new state before it answers the command.

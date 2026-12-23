@@ -295,6 +295,23 @@ try {
   await until(() => readdirSync(path.join(dir, 'data/files')).length === 0, 'the file to be deleted');
   step('uploads');
 
+  // Needs the internet for the title's name; the clients' players are played by the test
+  if (process.env.E2E_INTERNET) {
+    await boss2.ask('queue.add', { channel: a, url: 'https://music.youtube.com/watch?v=J7p4bzqLvCw', play: true });
+    await until(() => one.states.get(a)?.item?.youtube === 'J7p4bzqLvCw' && one.states.get(a)!.status === 'buffering', 'the title to wait for a player');
+    const item = one.states.get(a)!.item!;
+    assert.equal(item.title, 'Blinding Lights');
+    await two.ask('report', { item: item.id, ready: true, duration: 201.6 });
+    await until(() => one.states.get(a)?.status === 'playing' && one.states.get(a)!.item!.duration === 201.6, 'the clock and the length');
+    await boss2.ask('settings.set', { channel: a, settings: { youtube: false } });
+    await assert.rejects(boss2.ask('queue.add', { channel: a, url: 'https://youtu.be/J7p4bzqLvCw' }), { code: 'youtube-off' });
+    await boss2.ask('settings.set', { channel: a, settings: { youtube: true } });
+    // Nothing comes from the server for it, and the steps below want sound
+    await boss2.ask('queue.remove', { channel: a, item: item.id });
+    await boss2.control(a, 'stop');
+    step('a title from YouTube');
+  }
+
   // Leaving the channel ends listening and control, and the relay token with it
   u2.move(b);
   await until(() => two.ended.includes('left-channel'), 'listening to end');

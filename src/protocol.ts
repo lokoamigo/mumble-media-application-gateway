@@ -3,7 +3,7 @@ import type { Repeat, Rights, Settings, Status } from './model.ts';
 
 export const API_VERSIONS = [1];
 export const VERSION = '0.1.0';
-export const FEATURES = ['audio', 'video', 'radio', 'hls', 'upload', 'library', 'playlists', 'relay', 'direct'];
+export const FEATURES: readonly string[] = ['audio', 'video', 'radio', 'hls', 'upload', 'library', 'playlists', 'relay', 'direct'];
 
 /** mumh5 puts this and 32 hex digits into its plugin identity, which only Ice can read. */
 export const IDENTITY_PREFIX = 'mumh5-media:1:';
@@ -15,12 +15,14 @@ export interface Ticket { v: number[]; n: string; url: string; ticket: string }
 export interface ItemView {
   id: string; title: string; artist: string; kind: 'audio' | 'video'; live: boolean; duration: number | null;
   art: string | null; by?: string; url?: string; favorite?: boolean; size?: number; file?: boolean;
+  /** Video id: the client plays it in YouTube's embedded player, at the position of the channel */
+  youtube?: string;
 }
 
 export interface ChannelView {
   id: number;
   rights: Rights;
-  allow: { audio: boolean; video: boolean; external: boolean };
+  allow: { audio: boolean; video: boolean; external: boolean; youtube: boolean };
   rev: number; playRev: number; queueRev: number; libraryRev: number;
   status: Status;
   error: string | null;

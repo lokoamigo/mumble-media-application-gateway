@@ -12,7 +12,7 @@ import { isHls, isOneStation, parsePlaylist, type Entry } from './playlist.ts';
 export interface Streams { audio: number | null; video: number | null; cover: number | null; duration: number | null; title: string; artist: string }
 
 /** How to play something right now. */
-export interface Resolved { input: 'radio' | 'net' | 'file'; url: string; live: boolean; streams: Streams }
+export interface Resolved { input: 'radio' | 'net' | 'file' | 'clock'; url: string; live: boolean; streams: Streams }
 
 const PEEK = 64 * 1024;
 const short = (s: unknown) => (typeof s === 'string' ? s.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 200) : '');

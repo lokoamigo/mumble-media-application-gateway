@@ -56,13 +56,23 @@ The service sends the changed state before the answer.
 
 ### State of a channel
 
-`id`, `rights {listen, control, queue, source, manage}` (of this person), `allow {audio, video, external}`, `rev`, `playRev`, `queueRev`, `libraryRev`, `status` (`stopped`, `playing`, `paused`, `buffering`), `error`, `item {id, title, artist, kind, live, duration, art}`, `nowPlaying`, `position` (seconds, when sent), `seekable`, `volume`, `maxVolume` (percent), `repeat`, `shuffle`, `queueLength`, `listeners`, `viewers`.
+`id`, `rights {listen, control, queue, source, manage}` (of this person), `allow {audio, video, external, youtube}`, `rev`, `playRev`, `queueRev`, `libraryRev`, `status` (`stopped`, `playing`, `paused`, `buffering`), `error`, `item {id, title, artist, kind, live, duration, art, youtube}`, `nowPlaying`, `position` (seconds, when sent), `seekable`, `volume`, `maxVolume` (percent), `repeat`, `shuffle`, `queueLength`, `listeners`, `viewers`.
 
 `rights` are for showing the right buttons. The service checks each request again.
 
+### YouTube titles
+
+`features` has `youtube` when the server takes such links. `item.youtube` is a video id: the server sends no sound or picture for it, only state and position, and clients that `join`ed play the video in YouTube's embedded player at that position. Ask people before loading it, since it shows their address to Google. While listening, a client sends `report {item, ready?, duration?, live?, failed?}`:
+
+- `ready`: its player stands at the position. The clock starts with the first of these, or after 5 seconds (`status` is `buffering` until then).
+- `duration` in seconds, `live` for a broadcast: the server does not know either. Among several answers the median counts.
+- `failed`: the player refused the title. When most listeners say so and none is ready, the title is skipped with `not-embeddable`.
+
+`queue.add` and `library.add` answer with `partial: true` when a playlist may have more titles than were added.
+
 ### Error codes
 
-`denied`, `disabled`, `not-in-channel`, `stale`, `too-fast`, `gone`, `empty`, `no-next`, `no-previous`, `not-seekable`, `bad-url`, `blocked-address`, `unreachable`, `unsupported`, `external-off`, `audio-off`, `video-off`, `not-allowed`, `queue-full`, `library-full`, `too-large`, `storage-full`, `server-busy`, `channel-full`, `no-route`, `no-certificate`, `relay-failed`, `connection-lost`, `relay-closed`, `source-failed`, `bad-rule`, `mumble-down`, `bad-request`, `unknown-request`. Clients treat unknown codes as a plain failure.
+`denied`, `disabled`, `not-in-channel`, `stale`, `too-fast`, `gone`, `empty`, `no-next`, `no-previous`, `not-seekable`, `bad-url`, `blocked-address`, `unreachable`, `unsupported`, `external-off`, `audio-off`, `video-off`, `youtube-off`, `not-embeddable`, `not-allowed`, `queue-full`, `library-full`, `too-large`, `storage-full`, `server-busy`, `channel-full`, `no-route`, `no-certificate`, `relay-failed`, `connection-lost`, `relay-closed`, `source-failed`, `bad-rule`, `mumble-down`, `bad-request`, `unknown-request`. Clients treat unknown codes as a plain failure.
 
 ## Media
 
