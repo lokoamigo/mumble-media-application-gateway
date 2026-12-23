@@ -2,6 +2,27 @@
 
 The service belongs on the host of the Mumble server, or in the same private network: Ice is not encrypted.
 
+```mermaid
+flowchart LR
+  client["mumh5"]
+  subgraph host["Host"]
+    proxy["Reverse proxy<br/>TCP 443"]
+    gw["Gateway<br/>127.0.0.1:8470"]
+    murmur["Mumble server<br/>TCP and UDP 64738"]
+    relay["mumpeer<br/>its public port"]
+  end
+
+  client -->|"HTTPS, WSS"| proxy --> gw
+  client -->|"voice, chat"| murmur
+  gw -->|"Ice, TCP 6502<br/>never public"| murmur
+  gw -->|"API, TCP 7480<br/>never public"| relay
+  client <-->|"way 1: relay"| relay
+  gw <-->|"media"| relay
+  client <-->|"way 2: direct,<br/>UDP 50000-50199"| gw
+```
+
+The ports are the defaults. One of the two ways for the media is enough.
+
 ## 1. Ice in Murmur
 
 ```ini

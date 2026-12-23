@@ -2,6 +2,23 @@
 
 ## Finding the service
 
+```mermaid
+sequenceDiagram
+  participant C as mumh5
+  participant M as Mumble server
+  participant S as Service
+  C->>M: UserState: plugin_identity = nonce
+  S->>M: Ice: list of users, every second
+  M-->>S: session and nonce
+  S->>M: Ice: message to this session
+  M->>C: text message without an actor: nonce, address, ticket
+  C->>S: GET v1/capabilities
+  S-->>C: service name, API versions
+  C->>S: WebSocket: hello, ticket
+  Note over S: ticket used once, session and nonce<br/>still the same in Mumble
+  S-->>C: welcome, a channel for each visible player, ready
+```
+
 1. After login the client sends `UserState { session: <own>, plugin_identity: "mumh5-media:1:<nonce>" }`, the nonce being 32 random hex digits. Murmur does not send it to other users.
 2. The service sees it through Ice and has the server send this session a text message without an actor:
 
@@ -52,7 +69,22 @@ Requests carry a number `n` and are answered with `{"t":"re","n","ok":true,"resu
 | `playlist.create` `rename` `remove` `add` `take` `move` `load` | `playlist`, `name`, `fromQueue`, `media`, `item`, `to`, `rev` (= `libraryRev`), `replace`, `play` | queue |
 | `settings.get` `settings.set` | `settings` | manage; the manage rule itself only with Mumble's Write |
 
-The service sends the changed state before the answer.
+The service sends the changed state before the answer:
+
+```mermaid
+sequenceDiagram
+  participant A as mumh5 A
+  participant S as Service
+  participant B as mumh5 B
+  A->>S: next, rev 7
+  B->>S: next, rev 7
+  Note over S: checks rights, then the revision
+  S-->>A: channel: next title, playRev 8
+  S-->>A: ok
+  S-->>B: error: stale
+  S-->>B: channel: next title, playRev 8
+  Note over A,B: one title was skipped, not two
+```
 
 ### State of a channel
 

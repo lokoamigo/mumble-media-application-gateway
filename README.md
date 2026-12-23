@@ -4,6 +4,26 @@ Music, radio and video for the channels of a stock [Mumble](https://www.mumble.i
 
 There is no bot: the service runs beside Murmur and talks to it only through its Ice interface. It never logs in, so it takes no user slot and no one sees it in a channel. The Mumble server stays unmodified, and other Mumble clients notice nothing.
 
+```mermaid
+flowchart LR
+  clients["mumh5"]
+  subgraph host["Host of the Mumble server"]
+    murmur["Mumble server<br/>unmodified"]
+    gw["mumble-media-<br/>application-gateway"]
+    relay["mumpeer<br/>optional"]
+  end
+  net["Files, radio, video<br/>on the web"]
+
+  clients <-->|"voice and chat, as always"| murmur
+  clients <-->|"state and commands;<br/>sound and picture, direct"| gw
+  clients <-->|"sound and picture, relayed"| relay
+  murmur <-->|"Ice: people,<br/>channels, rights"| gw
+  relay <--> gw
+  gw -->|fetches once| net
+```
+
+More drawings are in the [architecture](docs/architecture.md), the [protocol](docs/protocol.md), [mumpeer](docs/mumpeer.md) and [deployment](docs/deployment.md) pages.
+
 - **Audio**: MP3, AAC, M4A, Ogg, Opus, FLAC, WAV; direct HTTP(S) addresses and uploads
 - **Radio**: Icecast, SHOUTcast, HLS, M3U and PLS, titles from ICY metadata, limited reconnects
 - **Video**: MP4, WebM, HLS, live streams; one encode per channel, no matter how many watch
