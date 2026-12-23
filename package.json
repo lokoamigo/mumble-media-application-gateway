@@ -1,0 +1,29 @@
+{
+  "name": "mumble-media-server",
+  "version": "0.1.0",
+  "description": "Shared audio and video playback for the channels of a stock Mumble server, without bots",
+  "license": "GPL-2.0-or-later",
+  "private": true,
+  "type": "module",
+  "main": "src/main.ts",
+  "bin": { "mumble-media-server": "src/main.ts" },
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "start": "node src/main.ts",
+    "check": "tsc --noEmit",
+    "test": "node --test test/*.test.ts",
+    "test:e2e": "node test/e2e/service.e2e.ts",
+    "slice": "node scripts/slice.mjs"
+  },
+  "dependencies": {
+    "ice": "3.7.120",
+    "werift": "0.29.4",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/ws": "^8.5.0",
+    "slice2js": "3.7.120",
+    "typescript": "^5.9.0"
+  }
+}
