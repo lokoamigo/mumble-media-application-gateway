@@ -68,7 +68,7 @@ Then `MEDIA_PUBLIC_URL=https://voice.example.com/media`. Use the host name of th
 At least one of:
 
 - **mumpeer**: `MUMPEER_API` and `MUMPEER_API_SECRET`, as in mumbot's configuration. Listeners do not see the media server's address and it does not see theirs. See [mumpeer.md](mumpeer.md) for its limits.
-- **Direct UDP**: `MEDIA_DIRECT=on`, open `MEDIA_UDP_PORTS` in the firewall (one port per listener and address family, and some to spare for people who reconnect), and set `MEDIA_PUBLIC_IPS` when the host is behind NAT or in Docker without host networking.
+- **Direct UDP**: `MEDIA_DIRECT=on`, open `MEDIA_UDP_PORTS` in the firewall (one port per listener, and some to spare for people who reconnect), and set `MEDIA_PUBLIC_IPS` when the host is behind NAT or in Docker without host networking.
 
 With mumpeer set, the direct way is off unless you turn it on or give public addresses.
 
