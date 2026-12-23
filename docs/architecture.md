@@ -9,7 +9,7 @@
 | No admin credentials or faked identity | The answer carries a single-use ticket bound to the Mumble session and its number. Rights are worked out in the service from Mumble's data on every request. |
 | Same position for everyone, late joiners included | One ffmpeg run per playing channel. Its RTP is copied to each listener, so joining means receiving the packets of now. |
 | No transcoding or fetching per user | As above. A radio station is fetched once, however many listen. |
-| Playback outlives the initiator | The player belongs to the channel, not to a connection. |
+| Plays until the channel is empty | The player belongs to the channel, not to a person or connection. It pauses 10 seconds after the last person left, listening or not; the wait covers a reconnect. |
 | Media apart from voice | Media never enters Murmur. It has its own WebRTC connection, encoder settings (stereo, music) and volume. |
 | Relay without a login | See [mumpeer.md](mumpeer.md). |
 

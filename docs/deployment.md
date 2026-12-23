@@ -88,7 +88,6 @@ Check with `curl https://voice.example.com/media/v1/capabilities`. Then, in mumh
 | `MEDIA_MAX_UPLOAD_MB` | `1024` | one file |
 | `MEDIA_CHANNEL_STORAGE_MB`, `MEDIA_STORAGE_MB` | `5120`, `20480` | |
 | `MEDIA_MAX_QUEUE`, `MEDIA_MAX_LIBRARY` | `500`, `500` | entries per channel |
-| `MEDIA_IDLE_MINUTES` | `30` | pause after this long without listeners, `0` never |
 | `MEDIA_FFMPEG`, `MEDIA_FFPROBE` | from `PATH` | |
 | `MEDIA_LOG` | `info` | `debug`, `info`, `warn`, `error` |
 

@@ -1,6 +1,6 @@
 # mumble-media-application-gateway
 
-Music, radio and video for the channels of a stock [Mumble](https://www.mumble.info/) server, shown and controlled in [mumh5](https://github.com/licentiapoetica/mumh5). The server fetches, decodes and sends the media once per channel, everyone hears the same thing at the same time, and it goes on after the person who started it has left.
+Music, radio and video for the channels of a stock [Mumble](https://www.mumble.info/) server, shown and controlled in [mumh5](https://github.com/licentiapoetica/mumh5). The server fetches, decodes and sends the media once per channel, everyone hears the same thing at the same time, and it plays until the last person has left the channel.
 
 There is no bot: the service runs beside Murmur and talks to it only through its Ice interface. It never logs in, so it takes no user slot and no one sees it in a channel. The Mumble server stays unmodified, and other Mumble clients notice nothing.
 

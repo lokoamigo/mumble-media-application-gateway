@@ -29,7 +29,6 @@ export interface Config {
     storageMb: number;
     queue: number;
     library: number;
-    idleMinutes: number;         // pause when nobody listens for this long; 0: never
   };
 }
 
@@ -119,8 +118,7 @@ export function loadConfig(env: Env = process.env): Config {
       channelStorageMb: int(env, 'MEDIA_CHANNEL_STORAGE_MB', 5120, 1, 1000000),
       storageMb: int(env, 'MEDIA_STORAGE_MB', 20480, 1, 10000000),
       queue: int(env, 'MEDIA_MAX_QUEUE', 500, 1, 5000),
-      library: int(env, 'MEDIA_MAX_LIBRARY', 500, 1, 5000),
-      idleMinutes: int(env, 'MEDIA_IDLE_MINUTES', 30, 0, 100000)
+      library: int(env, 'MEDIA_MAX_LIBRARY', 500, 1, 5000)
     }
   };
 }

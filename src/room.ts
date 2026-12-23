@@ -19,6 +19,8 @@ import { newId, type Store, type StoredChannel } from './store.ts';
 
 const log = logger('room');
 const SAVE_DELAY = 1000;
+/** An empty channel plays on for this long: someone who reconnects or was moved by mistake is back by then. */
+const EMPTY_GRACE = 10000;
 
 export interface Shared {
   config: Config;
@@ -42,7 +44,7 @@ export class Room {
   private readonly joiners = { audio: new RtpJoiner(48000), video: new RtpJoiner(90000) };
   private readonly pacer: Pacer;
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
-  private idleSince = Date.now();
+  private emptySince = 0;
   private gone = false;
   private clock: ClockRun | null = null;
 
@@ -201,15 +203,17 @@ export class Room {
   add(peer: Peer): void { this.listeners.add(peer); }
   remove(peer: Peer): void {
     if (!this.listeners.delete(peer)) return;
-    if (!this.listeners.size) { this.idleSince = Date.now(); this.pacer.clear(); }
+    if (!this.listeners.size) this.pacer.clear();
     this.player.refresh();
   }
 
-  /** Called once a second. */
-  tick(): void {
-    const minutes = this.shared.config.limits.idleMinutes;
-    if (!minutes || this.listeners.size || !this.player.active) { if (this.listeners.size || !this.player.active) this.idleSince = Date.now(); return; }
-    if (Date.now() - this.idleSince > minutes * 60000) { log.info(`${this.name}: paused, nobody has listened for ${minutes} minutes`); this.player.pause(); }
+  /** Called once a second. It plays while anyone is in the channel, whether they listen or not. */
+  tick(occupied: boolean): void {
+    if (occupied || !this.player.active) { this.emptySince = 0; return; }
+    this.emptySince ||= Date.now();
+    if (Date.now() - this.emptySince < EMPTY_GRACE) return;
+    log.info(`${this.name}: paused, nobody is in the channel any more`);
+    this.player.pause();
   }
 
   /** The player was switched off, or what it may play changed. */

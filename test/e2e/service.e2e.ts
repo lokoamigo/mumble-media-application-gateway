@@ -237,7 +237,7 @@ try {
   admin.move(a);
   const boss2 = await new MediaClient(admin).connect();
   await until(() => boss2.states.has(a), 'the state after coming back');
-  step('goes on after the initiator left');
+  step('goes on while others are there');
 
   await boss2.ask('queue.add', { channel: a, url: `${origin.icyUrl}/`, play: true });
   await until(() => one.states.get(a)?.status === 'playing' && one.states.get(a)?.nowPlaying, 'the radio with its title');
@@ -337,6 +337,24 @@ try {
 
   const back = await new MediaClient(u1).connect();
   await until(() => back.states.has(a), 'the player');
+  // Nobody listens in this step: being in the channel is what counts
+  await later.ask('repeat', { channel: a, mode: 'one' });
+  await later.control(a, 'play');
+  await until(() => later.states.get(a)?.status === 'playing', 'it to play');
+  admin.move(0); u1.move(0);
+  await delay(4000);
+  u1.move(a);
+  await delay(12000);
+  assert.equal(later.states.get(a)?.status, 'playing', 'one person is there, and was away only for a moment');
+  u1.move(0);
+  await delay(7000);
+  assert.equal(later.states.get(a)?.status, 'playing', 'time to come back');
+  await until(() => later.states.get(a)?.status === 'paused', 'the pause in the empty channel');
+  admin.move(a); u1.move(a);
+  await delay(2500);
+  assert.equal(later.states.get(a)?.status, 'paused', 'nothing starts by itself');
+  step('plays until the channel is empty');
+
   await later.control(a, 'play');
   const l3 = await back.listen(a, 'direct');
   await until(() => l3.got.audio > 20, 'sound');
