@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createHash, X509Certificate } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { rightsOf, validRule, type ChannelAccess } from '../src/access.ts';
 import { nonceOf, Tickets } from '../src/auth.ts';
 import { loadConfig } from '../src/config.ts';
 import { encodeArgs } from '../src/media/ffmpeg.ts';
 import { withCandidates } from '../src/media/peer.ts';
 import { rtpInfo, RtpJoiner } from '../src/media/rtp.ts';
-import { defaultSettings } from '../src/model.ts';
+import { defaultSettings, emptyDoc } from '../src/model.ts';
 import { isPublicAddress, NetGuard } from '../src/net/guard.ts';
 import { dechunk, parseHead } from '../src/net/http.ts';
 import { TICKET_PREFIX } from '../src/protocol.ts';
@@ -15,6 +18,8 @@ import { linkIdentity } from '../src/relay/cert.ts';
 import { IcyFilter, parseStreamTitle } from '../src/sources/icy.ts';
 import { isHls, isOneStation, parsePlaylist } from '../src/sources/playlist.ts';
 import { nameFromUrl, pickStreams } from '../src/sources/probe.ts';
+import { Store } from '../src/store.ts';
+import { addonTitles } from '../src/validate.ts';
 
 test('only public addresses count as public', () => {
   for (const a of ['1.1.1.1', '93.184.216.34', '2606:4700::1111']) assert.ok(isPublicAddress(a), a);
@@ -175,4 +180,25 @@ test('ffmpeg only gets the protocols its input needs', () => {
   assert.equal(file[file.indexOf('-protocol_whitelist') + 1], 'file');
   const net = args({ type: 'net', url: 'http://a' });
   assert.ok(!net[net.indexOf('-protocol_whitelist') + 1].split(',').includes('file'));
+});
+
+test('titles for an add-on are checked', () => {
+  const addon = { id: 'example', name: 'Example' }, titles = [{ key: 'a:1', title: ' One\n', duration: 12.5 }, { key: 'b', title: 'Two', live: true, duration: 5, kind: 'audio' }];
+  const [one, two] = addonTitles({ addon, titles });
+  assert.deepEqual(one, { source: { type: 'addon', addon: 'example', name: 'Example', key: 'a:1' }, title: 'One', artist: '', kind: 'video', live: false, duration: 12.5, art: null, probed: true });
+  assert.deepEqual([two.live, two.duration, two.kind], [true, null, 'audio']);
+  for (const bad of [{ titles }, { addon }, { addon, titles: [] }, { addon, titles: Array(201).fill(titles[0]) }, { addon: { id: 'A', name: 'x' }, titles }, { addon: { id: 'a' }, titles }, { addon, titles: [null] },
+    { addon, titles: [{ key: 'a b', title: 'x' }] }, { addon, titles: [{ key: 'a' }] }, { addon, titles: [{ key: 'a', title: 'x', duration: -1 }] }]) assert.throws(() => addonTitles(bad as any), { code: 'bad-request' });
+});
+
+test('saved titles of an unknown kind are left out', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'mmag-store-'));
+  try {
+    const store = new Store(dir), item = (id: string, source: object) => ({ id, source, title: id, artist: '', kind: 'video', live: false, duration: null, art: null, probed: true, by: 'x' });
+    const old = item('old', { type: 'other', video: 'x' }), url = item('url', { type: 'url', url: 'http://x/' });
+    store.save({ id: 1, name: 'a', parent: 0, doc: { ...emptyDoc(), queue: [old, url], library: [old], playlists: [{ id: 'p', name: 'p', items: [old, url] }], current: 'old', position: 9 } as any });
+    const { doc } = store.load()[0];
+    assert.deepEqual([doc.queue.map(i => i.id), doc.library, doc.playlists[0].items.map(i => i.id), doc.current, doc.position], [['url'], [], ['url'], null, 0]);
+    store.close();
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

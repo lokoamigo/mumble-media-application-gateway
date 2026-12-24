@@ -56,7 +56,7 @@ export class ClockRun implements Run {
     if (r.failed && !this.ready.has(session)) {
       this.failed.add(session);
       // Blocked for one person can be their country; for most of them it is the title
-      if (!this.ready.size && this.failed.size * 2 > audience) this.end(false, 'no listener can play it', 'not-embeddable');
+      if (!this.ready.size && this.failed.size * 2 > audience) this.end(false, 'no listener can play it', 'not-playable');
       return null;
     }
     if (r.ready) { this.ready.add(session); this.failed.delete(session); this.start(); }

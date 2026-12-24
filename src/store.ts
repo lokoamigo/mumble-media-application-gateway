@@ -3,12 +3,21 @@ import { mkdirSync, rmSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes } from 'node:crypto';
-import { emptyDoc, type ChannelDoc } from './model.ts';
+import { emptyDoc, type ChannelDoc, type Media } from './model.ts';
 
 export const newId = (): string => randomBytes(9).toString('base64url');
 const validId = (id: string) => /^[A-Za-z0-9_-]{12}$/.test(id);
 
 export interface StoredChannel { id: number; name: string; parent: number; doc: ChannelDoc }
+
+/** Without titles of a kind that this version does not know. */
+function known(doc: ChannelDoc): ChannelDoc {
+  const ok = (m: Media) => ['url', 'file', 'addon'].includes(m.source?.type);
+  return {
+    ...doc, queue: doc.queue.filter(ok), library: doc.library.filter(ok), playlists: doc.playlists.map(p => ({ ...p, items: p.items.filter(ok) })),
+    ...(doc.queue.some(i => i.id === doc.current && !ok(i)) && { current: null, position: 0 })
+  };
+}
 
 export class Store {
   private readonly db: DatabaseSync;
@@ -32,7 +41,7 @@ export class Store {
       const saved = JSON.parse(String(row.doc)) as Partial<ChannelDoc>;
       const base = emptyDoc();
       const settings = { ...base.settings, ...saved.settings, rules: { ...base.settings.rules, ...saved.settings?.rules } };
-      return { id: Number(row.id), name: String(row.name), parent: Number(row.parent), doc: { ...base, ...saved, settings } };
+      return { id: Number(row.id), name: String(row.name), parent: Number(row.parent), doc: known({ ...base, ...saved, settings }) };
     });
   }
 

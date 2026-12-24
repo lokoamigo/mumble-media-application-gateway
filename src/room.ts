@@ -11,7 +11,6 @@ import { Pacer, RtpJoiner } from './media/rtp.ts';
 import type { ChannelDoc, Media, Source } from './model.ts';
 import type { RunHandlers } from './media/pipeline.ts';
 import type { NetGuard } from './net/guard.ts';
-import type { YouTube } from './sources/youtube.ts';
 import { Player } from './player.ts';
 import type { Input } from './media/ffmpeg.ts';
 import type { Prober, Resolved } from './sources/probe.ts';
@@ -27,7 +26,6 @@ export interface Shared {
   guard: NetGuard;
   proxy: string;
   prober: Prober;
-  youtube: YouTube;
   store: Store;
   /** Whether another channel may start playing now */
   mayPlay(room: Room): boolean;
@@ -90,9 +88,9 @@ export class Room {
 
   /** Why the channel's settings refuse a medium, or null. */
   refuses(media: Pick<Media, 'source' | 'kind' | 'probed'>): string | null {
-    const { audio, video, external, youtube } = this.doc.settings;
+    const { audio, video, external, addons } = this.doc.settings;
     if (media.source.type !== 'file' && !external) return 'external-off';
-    if (media.source.type === 'youtube' && !(youtube && this.shared.config.youtube.on)) return 'youtube-off';
+    if (media.source.type === 'addon' && !(addons && this.shared.config.addons)) return 'addons-off';
     if (!media.probed) return audio || video ? null : 'audio-off';
     if (media.kind === 'video' && !video) return 'video-off';
     if (media.kind === 'audio' && !audio) return 'audio-off';
@@ -106,8 +104,7 @@ export class Room {
       const streams = await this.shared.prober.streams({ type: 'file', path: this.shared.store.filePath(item.source.file) });
       return { input: 'file', url: '', live: false, streams };
     }
-    if (item.source.type === 'youtube') {
-      if (!item.art) void this.findArt(item);
+    if (item.source.type === 'addon') {
       return { input: 'clock', url: '', live: item.live, streams: { audio: 0, video: 0, cover: null, duration: item.duration, title: '', artist: '' } };
     }
     let failure: unknown;
@@ -122,7 +119,7 @@ export class Room {
     throw failure;
   }
 
-  /** A title from YouTube: the clients play it, this only keeps the time. */
+  /** A title for an add-on: the clients play it, this only keeps the time. */
   private keepTime(item: Media & { id: string }, on: RunHandlers): ClockRun {
     return this.clock = new ClockRun(item.id, item.duration, this.listening, () => this.player.position(), on);
   }
@@ -130,7 +127,7 @@ export class Room {
   /** What a listener's own player says about the current title. */
   report(session: number, itemId: string, r: Report): void {
     const item = this.player.current;
-    if (!item || item.id !== itemId || item.source.type !== 'youtube' || this.clock?.item !== itemId) return;
+    if (!item || item.id !== itemId || item.source.type !== 'addon' || this.clock?.item !== itemId) return;
     if (r.live && !item.live) {
       item.live = true;
       item.duration = null;
@@ -158,11 +155,10 @@ export class Room {
 
   /** Looks for a cover in the background and gives it to every entry of the same source. */
   async findArt(media: Media): Promise<void> {
-    if (media.live || media.art) return;
     const { source } = media;
-    // YouTube's picture is fetched here once, so that showing it tells YouTube nothing about the clients
+    if (media.live || media.art || source.type === 'addon') return;
     const input: Input = source.type === 'file' ? { type: 'file', path: this.shared.store.filePath(source.file) }
-      : { type: 'net', url: source.type === 'youtube' ? `https://i.ytimg.com/vi/${source.video}/hqdefault.jpg` : source.url };
+      : { type: 'net', url: source.url };
     try {
       const streams = await this.shared.prober.streams(input);
       const jpeg = await this.shared.prober.art(input, streams);
@@ -254,4 +250,4 @@ export class Room {
 export const sameSource = (a: Source, b: Source): boolean =>
   a.type === 'url' ? b.type === 'url' && a.url === b.url
     : a.type === 'file' ? b.type === 'file' && a.file === b.file
-    : b.type === 'youtube' && a.video === b.video;
+    : b.type === 'addon' && a.addon === b.addon && a.key === b.key;

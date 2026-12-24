@@ -27,7 +27,7 @@ More drawings are in the [architecture](docs/architecture.md), the [protocol](do
 - **Audio**: MP3, AAC, M4A, Ogg, Opus, FLAC, WAV; direct HTTP(S) addresses and uploads
 - **Radio**: Icecast, SHOUTcast, HLS, M3U and PLS, titles from ICY metadata, limited reconnects
 - **Video**: MP4, WebM, HLS, live streams; one encode per channel, no matter how many watch
-- **YouTube and YouTube Music**: links in the same queue; the service keeps the time, YouTube's embedded player in each client plays them
+- **Add-ons in the client**: titles that an add-on of mumh5 plays, in the same queue; the service keeps the time for all of them and never touches the media
 - **Per channel**: queue, library, favorites, playlists, repeat, shuffle, volume limit, and who may listen, control, queue, add sources and manage, by Mumble group or permission
 - **Transport**: WebRTC (DTLS-SRTP), directly or through [mumpeer](https://github.com/Mumcord/mumpeer), which needs no change
 

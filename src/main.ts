@@ -11,7 +11,6 @@ import { Service } from './service.ts';
 import { Prober } from './sources/probe.ts';
 import { Store } from './store.ts';
 import { VERSION } from './protocol.ts';
-import { YouTube } from './sources/youtube.ts';
 
 const log = logger('main');
 
@@ -22,7 +21,7 @@ async function main(config: Config): Promise<void> {
   const prober = new Prober(config, guard, proxy.url);
   const mumble = new Mumble(config.ice);
   const relay = config.relay ? new RelayApi(config.relay) : null;
-  const service = new Service(config, mumble, relay, store, { guard, proxy: proxy.url, prober, youtube: new YouTube(guard, config.youtube.key) });
+  const service = new Service(config, mumble, relay, store, { guard, proxy: proxy.url, prober });
 
   let stopping = false;
   const stop = async (code: number) => {

@@ -83,21 +83,19 @@ flowchart LR
   pacer --> p1 & p2 & pn
 ```
 
-## YouTube
+## Titles for add-ons
 
-YouTube hands its media only to its own players, and fetching it on the server would need someone's account cookies. So for these titles the server keeps the time (`media/clock.ts`) and each client plays them in YouTube's embedded player. A listener's WebRTC connection stays open meanwhile: rights, listener counts and a queue that mixes titles with files work as for everything else. Names come from YouTube's public oEmbed and feed addresses, through the same guard as all other requests.
+Some media can only be played by a player of their own in the client. For these titles the server knows no more than an add-on, a key and a name, all given by the client that adds them. It keeps the time (`media/clock.ts`), and the add-on in each client plays them. A listener's WebRTC connection stays open meanwhile: rights, listener counts and a queue that mixes titles with files work as for everything else.
 
 ```mermaid
 sequenceDiagram
   participant S as Service
-  participant A as mumh5 A
-  participant B as mumh5 B
-  participant Y as YouTube
-  S->>A: channel: buffering, item.youtube, position
+  participant A as mumh5 A, with the add-on
+  participant B as mumh5 B, with the add-on
+  participant C as mumh5 C, without
+  S->>A: channel: buffering, item.addon, position
   S->>B: the same
-  Note over A,B: each person has agreed to YouTube
-  A->>Y: loads the title in the embedded player
-  B->>Y: the same
+  S->>C: the same: shows title and time only
   A->>S: report: ready, duration
   Note over S: the clock starts with the first "ready",<br/>or after 5 seconds
   S->>A: channel: playing, position
@@ -118,7 +116,7 @@ stateDiagram-v2
   [*] --> paused: after a restart of the service
   stopped --> buffering: play, jump
   paused --> buffering: play, jump
-  buffering --> playing: first packets, or a YouTube player is ready
+  buffering --> playing: first packets, or an add-on is ready
   playing --> buffering: seek, next title, source broke off
   playing --> paused: pause, or channel empty for 10 s
   buffering --> paused: pause, or channel empty for 10 s

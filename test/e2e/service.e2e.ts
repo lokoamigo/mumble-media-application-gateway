@@ -295,22 +295,23 @@ try {
   await until(() => readdirSync(path.join(dir, 'data/files')).length === 0, 'the file to be deleted');
   step('uploads');
 
-  // Needs the internet for the title's name; the clients' players are played by the test
-  if (process.env.E2E_INTERNET) {
-    await boss2.ask('queue.add', { channel: a, url: 'https://music.youtube.com/watch?v=J7p4bzqLvCw', play: true });
-    await until(() => one.states.get(a)?.item?.youtube === 'J7p4bzqLvCw' && one.states.get(a)!.status === 'buffering', 'the title to wait for a player');
-    const item = one.states.get(a)!.item!;
-    assert.equal(item.title, 'Blinding Lights');
-    await two.ask('report', { item: item.id, ready: true, duration: 201.6 });
-    await until(() => one.states.get(a)?.status === 'playing' && one.states.get(a)!.item!.duration === 201.6, 'the clock and the length');
-    await boss2.ask('settings.set', { channel: a, settings: { youtube: false } });
-    await assert.rejects(boss2.ask('queue.add', { channel: a, url: 'https://youtu.be/J7p4bzqLvCw' }), { code: 'youtube-off' });
-    await boss2.ask('settings.set', { channel: a, settings: { youtube: true } });
-    // Nothing comes from the server for it, and the steps below want sound
-    await boss2.ask('queue.remove', { channel: a, item: item.id });
-    await boss2.control(a, 'stop');
-    step('a title from YouTube');
-  }
+  // A title for an add-on: named by whoever adds it, played by the clients, here by the test
+  const titles = [{ key: 'clip/1?x=y', title: 'From an add-on', artist: 'Someone' }], addon = { id: 'example', name: 'Example player' };
+  assert.deepEqual(await boss2.ask('queue.add', { channel: a, addon, titles, play: true }), { added: 1 });
+  await until(() => one.states.get(a)?.item?.addon && one.states.get(a)!.status === 'buffering', 'the title to wait for a player');
+  const item = one.states.get(a)!.item!;
+  assert.deepEqual([item.title, item.artist, item.duration, item.addon], ['From an add-on', 'Someone', null, { ...addon, key: 'clip/1?x=y' }]);
+  await two.ask('report', { item: item.id, ready: true, duration: 201.6 });
+  await until(() => one.states.get(a)?.status === 'playing' && one.states.get(a)!.item!.duration === 201.6, 'the clock and the length');
+  await assert.rejects(boss2.ask('queue.add', { channel: a, addon: { id: '../x', name: 'x' }, titles }), { code: 'bad-request' });
+  await assert.rejects(two.ask('queue.add', { channel: a, addon, titles }), { code: 'denied' });
+  await boss2.ask('settings.set', { channel: a, settings: { addons: false } });
+  await assert.rejects(boss2.ask('queue.add', { channel: a, addon, titles }), { code: 'addons-off' });
+  await boss2.ask('settings.set', { channel: a, settings: { addons: true } });
+  // Nothing comes from the server for it, and the steps below want sound
+  await boss2.ask('queue.remove', { channel: a, item: item.id });
+  await boss2.control(a, 'stop');
+  step('a title for an add-on');
 
   // Leaving the channel ends listening and control, and the relay token with it
   u2.move(b);

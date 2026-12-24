@@ -15,14 +15,14 @@ export interface Ticket { v: number[]; n: string; url: string; ticket: string }
 export interface ItemView {
   id: string; title: string; artist: string; kind: 'audio' | 'video'; live: boolean; duration: number | null;
   art: string | null; by?: string; url?: string; favorite?: boolean; size?: number; file?: boolean;
-  /** Video id: the client plays it in YouTube's embedded player, at the position of the channel */
-  youtube?: string;
+  /** Played by this add-on in the client, at the position of the channel */
+  addon?: { id: string; name: string; key: string };
 }
 
 export interface ChannelView {
   id: number;
   rights: Rights;
-  allow: { audio: boolean; video: boolean; external: boolean; youtube: boolean };
+  allow: { audio: boolean; video: boolean; external: boolean; addons: boolean };
   rev: number; playRev: number; queueRev: number; libraryRev: number;
   status: Status;
   error: string | null;

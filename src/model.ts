@@ -13,13 +13,15 @@ export interface Settings {
   audio: boolean;
   video: boolean;
   external: boolean;      // addresses on the internet; without it only uploaded files play
-  youtube: boolean;       // titles that each client plays from YouTube itself
+  addons: boolean;        // titles that an add-on in each client plays
   defaultVolume: number;  // 0 to 100, what a new session starts with
   maxVolume: number;
   rules: Rules;
 }
 
-export type Source = { type: 'url'; url: string; mirrors?: string[] } | { type: 'file'; file: string } | { type: 'youtube'; video: string };
+export type Source = { type: 'url'; url: string; mirrors?: string[] } | { type: 'file'; file: string } | AddonSource;
+/** Played by an add-on in each client. `key` means something to that add-on only, `name` is for people without it. */
+export interface AddonSource { type: 'addon'; addon: string; name: string; key: string }
 
 export interface Media {
   source: Source;
@@ -52,7 +54,7 @@ export interface ChannelDoc {
 }
 
 export const defaultSettings = (): Settings => ({
-  enabled: false, audio: true, video: true, external: true, youtube: true, defaultVolume: 70, maxVolume: 100,
+  enabled: false, audio: true, video: true, external: true, addons: true, defaultVolume: 70, maxVolume: 100,
   rules: { listen: ['all'], control: ['perm:MuteDeafen'], queue: ['perm:MuteDeafen'], source: ['perm:MuteDeafen'], manage: ['perm:Write'] }
 });
 

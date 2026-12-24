@@ -14,7 +14,7 @@ export interface Config {
   publicIps: string[];
   udpPorts: [number, number];
   allowHosts: string[];
-  youtube: { on: boolean; key: string };
+  addons: boolean;
   ffmpeg: string;
   ffprobe: string;
   video: { codec: 'vp8' | 'h264'; kbps: number; height: number; fps: number };
@@ -99,7 +99,7 @@ export function loadConfig(env: Env = process.env): Config {
     relay, direct, publicIps,
     udpPorts: [Number(ports[1]), Number(ports[2])],
     allowHosts: list(env.MEDIA_ALLOW_HOSTS).map(h => h.toLowerCase()),
-    youtube: { on: env.MEDIA_YOUTUBE !== 'off', key: secret(env, 'MEDIA_YOUTUBE_KEY') },
+    addons: env.MEDIA_ADDONS !== 'off',
     ffmpeg: env.MEDIA_FFMPEG || 'ffmpeg',
     ffprobe: env.MEDIA_FFPROBE || 'ffprobe',
     video: {

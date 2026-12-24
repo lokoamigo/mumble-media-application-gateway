@@ -97,7 +97,7 @@ export function createServer(config: Config, service: Service, store: Store): ht
     ? https.createServer({ ...options, cert: readFileSync(config.tls.cert), key: readFileSync(config.tls.key) }, listener)
     : http.createServer(options, listener);
 
-  const sockets = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
   server.on('upgrade', (req: http.IncomingMessage, socket, head) => {
     socket.on('error', () => {});
     if (!/\/v1\/ws$/.test(new URL(req.url ?? '/', 'http://localhost').pathname) || sockets.clients.size >= MAX_SOCKETS) { socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n'); return; }
