@@ -8,8 +8,9 @@
 | Clients must find it without configuration | mumh5 puts a random number into `UserState.plugin_identity`. Murmur does not pass that field on to other users but shows it through Ice. The service answers that one session with a message from the server. |
 | No admin credentials or faked identity | The answer carries a single-use ticket bound to the Mumble session and its number. Rights are worked out in the service from Mumble's data on every request. |
 | Same position for everyone, late joiners included | One ffmpeg run per playing channel. Its RTP is copied to each listener, so joining means receiving the packets of now. |
-| No transcoding or fetching per user | As above. A radio station is fetched once, however many listen. |
+| No transcoding or fetching per user | As above, for files. Radio stations play in each client, so this service sends nothing for them. |
 | Plays until the channel is empty | The player belongs to the channel, not to a person or connection. It pauses 10 seconds after the last person left, listening or not; the wait covers a reconnect. |
+| No file sharing unless wanted | `MEDIA_FILES` is off by default. Then the service takes no uploads, opens no media connections and only keeps queue, rights and time. |
 | Media apart from voice | Media never enters Murmur. It has its own WebRTC connection, encoder settings (stereo, music) and volume. |
 | Relay without a login | See [mumpeer.md](mumpeer.md). |
 
@@ -52,19 +53,18 @@ flowchart TB
   relay --> mumpeer --> out
 ```
 
-- `sources/`: finds out what an address is (ffprobe, playlist parsing, ICY), without trusting its extension.
+- `sources/`: finds out what an address is (headers, playlist parsing, ffprobe for files), without trusting its extension.
 - `net/`: every outgoing connection goes through `guard.ts`, which resolves the name, refuses private, loopback, link-local and other special ranges, and connects to exactly the address it checked. ffmpeg has no network access of its own choosing: it gets a loopback proxy with a password that applies the same check to each request, redirects and HLS segments included.
 - `media/pipeline.ts`: ffmpeg writes Opus and VP8 (or H.264) as RTP to loopback. `RtpJoiner` keeps sequence numbers and timestamps continuous when a new run starts, so a title change or a seek needs no new connection.
 
 ## From the source to the listener
 
-Fetching and encoding happen once per playing channel. Only the last step, copying finished packets, grows with the number of listeners.
+This is the way of files, with `MEDIA_FILES=on`. Fetching and encoding happen once per playing channel. Only the last step, copying finished packets, grows with the number of listeners.
 
 ```mermaid
 flowchart LR
   upload[("Uploaded file")]
   url["Web address<br/>file, HLS"]
-  icy["Radio station<br/>with ICY titles"]
   guard{{"guard.ts<br/>public addresses only"}}
   ff["ffmpeg<br/>one per playing channel"]
   joiner["RtpJoiner<br/>continuous numbers and times"]
@@ -75,17 +75,16 @@ flowchart LR
 
   upload --> ff
   url --> guard
-  icy --> guard
-  guard -->|"loopback proxy, or a pipe for ICY"| ff
+  guard -->|"loopback proxy"| ff
   ff -->|"RTP on loopback:<br/>Opus, VP8 or H.264"| joiner
   joiner -->|video| pacer
   joiner -->|audio| p1 & p2 & pn
   pacer --> p1 & p2 & pn
 ```
 
-## Titles for add-ons
+## Titles for add-ons, and radio
 
-Some media can only be played by a player of their own in the client. For these titles the server knows no more than an add-on, a key and a name, all given by the client that adds them. It keeps the time (`media/clock.ts`), and the add-on in each client plays them. A listener's WebRTC connection stays open meanwhile: rights, listener counts and a queue that mixes titles with files work as for everything else.
+Some media can only be played by a player of their own in the client. For these titles the server knows no more than an add-on, a key and a name, all given by the client that adds them. It keeps the time (`media/clock.ts`), and the add-on in each client plays them. With files on, a listener's WebRTC connection stays open meanwhile, so that a queue can mix titles with files; without, there is none. A radio station is such a title too, for the player `radio` that every client has built in; only there the service names it, after one look at the address.
 
 ```mermaid
 sequenceDiagram

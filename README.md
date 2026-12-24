@@ -1,6 +1,8 @@
 # mumble-media-application-gateway
 
-Music, radio and video for the channels of a stock [Mumble](https://www.mumble.info/) server, shown and controlled in [mumh5](https://github.com/licentiapoetica/mumh5). The server fetches, decodes and sends the media once per channel, everyone hears the same thing at the same time, and it plays until the last person has left the channel.
+A shared media player for the channels of a stock [Mumble](https://www.mumble.info/) server, shown and controlled in [mumh5](https://github.com/licentiapoetica/mumh5). The service keeps queue, rights and time for everyone, and it plays until the last person has left the channel.
+
+As it comes, it sends no media itself: internet radio and titles for add-ons play in each client, which the service keeps together. With `MEDIA_FILES=on` it also takes files, links and uploads, decodes them once per channel and sends everyone the same sound and picture.
 
 There is no bot: the service runs beside Murmur and talks to it only through its Ice interface. It never logs in, so it takes no user slot and no one sees it in a channel. The Mumble server stays unmodified, and other Mumble clients notice nothing.
 
@@ -12,7 +14,8 @@ flowchart LR
     gw["mumble-media-<br/>application-gateway"]
     relay["mumpeer<br/>optional"]
   end
-  net["Files, radio, video<br/>on the web"]
+  net["Files and video<br/>on the web"]
+  station["Radio stations"]
 
   clients <-->|"voice and chat, as always"| murmur
   clients <-->|"state and commands;<br/>sound and picture, direct"| gw
@@ -20,22 +23,28 @@ flowchart LR
   murmur <-->|"Ice: people,<br/>channels, rights"| gw
   relay <--> gw
   gw -->|fetches once| net
+  clients -->|"radio, each on their own"| station
 ```
+
+Sound and picture from the service, and so the relay, only take part with files on.
 
 More drawings are in the [architecture](docs/architecture.md), the [protocol](docs/protocol.md), [mumpeer](docs/mumpeer.md) and [deployment](docs/deployment.md) pages.
 
-- **Audio**: MP3, AAC, M4A, Ogg, Opus, FLAC, WAV; direct HTTP(S) addresses and uploads
-- **Radio**: Icecast, SHOUTcast, HLS, M3U and PLS, titles from ICY metadata, limited reconnects
-- **Video**: MP4, WebM, HLS, live streams; one encode per channel, no matter how many watch
+- **Radio**: Icecast, SHOUTcast, live HLS, and M3U and PLS lists of stations; played by each client
 - **Add-ons in the client**: titles that an add-on of mumh5 plays, in the same queue; the service keeps the time for all of them and never touches the media
 - **Per channel**: queue, library, favorites, playlists, repeat, shuffle, volume limit, and who may listen, control, queue, add sources and manage, by Mumble group or permission
+
+With `MEDIA_FILES=on` also:
+
+- **Audio**: MP3, AAC, M4A, Ogg, Opus, FLAC, WAV; direct HTTP(S) addresses and uploads
+- **Video**: MP4, WebM, HLS, live streams; one encode per channel, no matter how many watch
 - **Transport**: WebRTC (DTLS-SRTP), directly or through [mumpeer](https://github.com/Mumcord/mumpeer), which needs no change
 
 Off in every channel until someone with Mumble's Write permission turns it on in the channel's settings in mumh5.
 
 ## Start
 
-Needs Node 22.18 or newer, ffmpeg with ffprobe, and a Mumble server with Ice on.
+Needs Node 22.18 or newer, for files ffmpeg with ffprobe, and a Mumble server with Ice on.
 
 ```bash
 npm ci --omit=dev

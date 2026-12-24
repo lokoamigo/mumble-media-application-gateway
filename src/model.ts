@@ -22,6 +22,9 @@ export interface Settings {
 export type Source = { type: 'url'; url: string; mirrors?: string[] } | { type: 'file'; file: string } | AddonSource;
 /** Played by an add-on in each client. `key` means something to that add-on only, `name` is for people without it. */
 export interface AddonSource { type: 'addon'; addon: string; name: string; key: string }
+/** The one player every client has: `key` is the address of a station. Only this service makes such titles. */
+export const RADIO = 'radio';
+export const radioSource = (url: string): AddonSource => ({ type: 'addon', addon: RADIO, name: 'Internet radio', key: url });
 
 export interface Media {
   source: Source;
@@ -51,6 +54,8 @@ export interface ChannelDoc {
   position: number;
   library: LibraryItem[];
   playlists: Playlist[];
+  /** What needs MEDIA_FILES, kept out of sight while that is off */
+  withheld?: { queue: QueueItem[]; library: LibraryItem[]; playlists: { id: string; items: Playlist['items'] }[] };
 }
 
 export const defaultSettings = (): Settings => ({

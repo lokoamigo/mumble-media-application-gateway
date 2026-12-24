@@ -21,7 +21,7 @@ async function main(config: Config): Promise<void> {
   const prober = new Prober(config, guard, proxy.url);
   const mumble = new Mumble(config.ice);
   const relay = config.relay ? new RelayApi(config.relay) : null;
-  const service = new Service(config, mumble, relay, store, { guard, proxy: proxy.url, prober });
+  const service = new Service(config, mumble, relay, store, { proxy: proxy.url, prober });
 
   let stopping = false;
   const stop = async (code: number) => {

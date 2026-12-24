@@ -39,12 +39,12 @@ let at = Date.now();
 const step = (name: string) => { console.log(`ok  ${name} (${Date.now() - at} ms)`); at = Date.now(); };
 
 let service: ChildProcess | null = null;
-async function startService(): Promise<void> {
+async function startService(files = 'on'): Promise<void> {
   service = spawn(process.execPath, ['src/main.ts'], {
     cwd: root, stdio: ['ignore', process.env.VERBOSE ? 'inherit' : 'ignore', 'inherit'],
     env: {
       PATH: process.env.PATH, MEDIA_LOG: process.env.VERBOSE ? 'debug' : 'error', MEDIA_LISTEN: `127.0.0.1:${LISTEN}`, MEDIA_PUBLIC_URL: `http://127.0.0.1:${LISTEN}/media`, MEDIA_DATA_DIR: path.join(dir, 'data'),
-      MEDIA_ALLOW_HOSTS: '127.0.0.1', MEDIA_DIRECT: 'on', MEDIA_MAX_CHANNELS: '2', MEDIA_MAX_UPLOAD_MB: '5',
+      MEDIA_ALLOW_HOSTS: '127.0.0.1', MEDIA_FILES: files, MEDIA_DIRECT: 'on', MEDIA_MAX_CHANNELS: '2', MEDIA_MAX_UPLOAD_MB: '5',
       MUMBLE_ICE, MUMBLE_ICE_SECRET, ...(MUMPEER_API ? { MUMPEER_API, MUMPEER_API_SECRET } : {})
     }
   });
@@ -240,18 +240,15 @@ try {
   step('goes on while others are there');
 
   await boss2.ask('queue.add', { channel: a, url: `${origin.icyUrl}/`, play: true });
-  await until(() => one.states.get(a)?.status === 'playing' && one.states.get(a)?.nowPlaying, 'the radio with its title');
+  await until(() => one.states.get(a)?.item?.addon && one.states.get(a)?.status === 'buffering', 'the station to wait for a player');
   const r = one.states.get(a)!;
-  assert.deepEqual([r.item?.title, r.item?.live, r.item?.duration, r.seekable], ['Test station', true, null, false]);
-  assert.match(r.nowPlaying!, /^Artist - Song \d$/);
-  const sound = l1.got.audio;
-  await until(() => l1.got.audio > sound + 50, 'the radio to be heard');
-  assert.equal(origin.radio.size, 1, 'the station is fetched once for everyone');
-  for (const x of origin.radio) x.destroy();
-  await until(() => one.states.get(a)?.status === 'buffering', 'the lost station');
-  await until(() => one.states.get(a)?.status === 'playing', 'the station again');
+  assert.deepEqual([r.item?.title, r.item?.kind, r.item?.live, r.item?.duration, r.seekable, r.item?.addon], ['Test station', 'audio', true, null, false, { id: 'radio', name: 'Internet radio', key: `${origin.icyUrl}/` }]);
+  await one.ask('report', { item: r.item!.id, ready: true });
+  await until(() => one.states.get(a)?.status === 'playing', 'the clock');
+  await until(() => origin!.radio.size === 0, 'the service to leave the station alone');
+  await assert.rejects(boss2.ask('queue.add', { channel: a, addon: { id: 'radio', name: 'x' }, titles: [{ key: 'http://10.0.0.1/', title: 'x' }] }), { code: 'bad-request' });
   await assert.rejects(boss2.control(a, 'seek', { position: 3 }), { code: 'not-seekable' });
-  step('radio with titles, reconnects by itself');
+  step('a radio station plays in the clients');
 
   const add = (file: string) => boss2.ask('library.add', { channel: a, url: `${origin!.url}/${file}` });
   for (const f of ['song.mp3', 'tone.m4a', 'tone.aac', 'tone.ogg', 'tone.opus', 'tone.flac', 'tone.wav', 'clip.webm', 'hls/index.m3u8', 'redirect', 'station.pls']) assert.equal((await add(f)).added, 1, f);
@@ -336,30 +333,65 @@ try {
   assert.equal((await later.ask('library.get', { channel: a })).playlists[0].id, list);
   step('settings and lists survive a restart');
 
+  // Without files the service only keeps the time: stations play in the clients, and what it once took stays put
+  assert.equal((await put(later.welcome.token, file, 'kept.mp3')).status, 201);
+  const all = (await later.ask('library.get', { channel: a })).items.length;
+  await delay(1300);
+  await stopService();
+  await startService('off');
+  const timer = await new MediaClient(admin).connect(), ear = await new MediaClient(u1).connect();
+  await until(() => timer.states.has(a) && ear.states.has(a), 'the player without files');
+  assert.deepEqual([timer.welcome.features.includes('files'), timer.welcome.routes, timer.welcome.uploadMb], [false, [], 0]);
+  assert.deepEqual((await timer.ask('library.get', { channel: a })).items.map((i: any) => i.addon?.id ?? i.title), ['radio', 'First', 'Second'], 'the station, and entries of a list that nobody looked at');
+  assert.equal((await put(timer.welcome.token, file, 'x.mp3')).status, 403);
+  for (const f of ['song.mp3', 'film.mp4', 'hls/index.m3u8']) await assert.rejects(timer.ask('library.add', { channel: a, url: `${origin.url}/${f}` }), { code: 'files-off' }, f);
+  await timer.ask('queue.clear', { channel: a });
+  assert.equal((await ear.ask('join', { channel: a, routes: [] })).route, null);
+  await until(() => timer.states.get(a)?.listeners === 1, 'the listener to be counted');
+  // An entry of a list is looked at only when its turn comes: a file is passed over, a station plays
+  await timer.ask('queue.add', { channel: a, url: `${origin.url}/mixed.m3u`, play: true });
+  await until(() => ear.states.get(a)?.item?.addon?.key === `${origin!.url}/live/index.m3u8`, 'the station behind the file');
+  await ear.ask('report', { item: ear.states.get(a)!.item!.id, ready: true });
+  await until(() => ear.states.get(a)?.status === 'playing', 'the clock');
+  await timer.control(a, 'stop');
+  await stopService();
+  await startService();
+  const full = await new MediaClient(admin).connect();
+  await until(() => full.states.has(a), 'the player with files');
+  const kept = (await full.ask('library.get', { channel: a })).items;
+  assert.equal(kept.length, all);
+  await full.ask('queue.clear', { channel: a });
+  await full.ask('queue.add', { channel: a, media: kept.find((i: any) => i.file).id, play: true });
+  await until(() => full.states.get(a)?.status === 'playing', 'the kept file');
+  await full.control(a, 'stop');
+  await full.ask('library.remove', { channel: a, item: kept.find((i: any) => i.file).id });
+  await full.ask('queue.add', { channel: a, media: kept.find((i: any) => i.url?.includes('hls')).id });
+  step('without files, and with them again');
+
   const back = await new MediaClient(u1).connect();
   await until(() => back.states.has(a), 'the player');
   // Nobody listens in this step: being in the channel is what counts
-  await later.ask('repeat', { channel: a, mode: 'one' });
-  await later.control(a, 'play');
-  await until(() => later.states.get(a)?.status === 'playing', 'it to play');
+  await full.ask('repeat', { channel: a, mode: 'one' });
+  await full.control(a, 'play');
+  await until(() => full.states.get(a)?.status === 'playing', 'it to play');
   admin.move(0); u1.move(0);
   await delay(4000);
   u1.move(a);
   await delay(12000);
-  assert.equal(later.states.get(a)?.status, 'playing', 'one person is there, and was away only for a moment');
+  assert.equal(full.states.get(a)?.status, 'playing', 'one person is there, and was away only for a moment');
   u1.move(0);
   await delay(7000);
-  assert.equal(later.states.get(a)?.status, 'playing', 'time to come back');
-  await until(() => later.states.get(a)?.status === 'paused', 'the pause in the empty channel');
+  assert.equal(full.states.get(a)?.status, 'playing', 'time to come back');
+  await until(() => full.states.get(a)?.status === 'paused', 'the pause in the empty channel');
   admin.move(a); u1.move(a);
   await delay(2500);
-  assert.equal(later.states.get(a)?.status, 'paused', 'nothing starts by itself');
+  assert.equal(full.states.get(a)?.status, 'paused', 'nothing starts by itself');
   step('plays until the channel is empty');
 
-  await later.control(a, 'play');
+  await full.control(a, 'play');
   const l3 = await back.listen(a, 'direct');
   await until(() => l3.got.audio > 20, 'sound');
-  await later.ask('settings.set', { channel: a, settings: { enabled: false } });
+  await full.ask('settings.set', { channel: a, settings: { enabled: false } });
   await until(() => !back.states.has(a) && back.ended.includes('disabled'), 'the player to vanish');
   await delay(300);
   const quiet = l3.got.audio;
@@ -371,7 +403,7 @@ try {
   admin.removeChannel(a);
   await until(() => !admin.channels.has(names[0]), 'the channel to go');
   await delay(1500);
-  await assert.rejects(later.ask('settings.get', { channel: a }), { code: 'denied' });
+  await assert.rejects(full.ask('settings.get', { channel: a }), { code: 'denied' });
   assert.equal(readdirSync(path.join(dir, 'data/art')).length, 0, 'covers are gone with the channel');
   admin.removeChannel(b);
   // Whoever leaves Mumble loses the connection to the service

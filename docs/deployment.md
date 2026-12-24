@@ -94,6 +94,7 @@ Check with `curl https://voice.example.com/media/v1/capabilities`. Then, in mumh
 | `MUMPEER_API` | | `http://` only on loopback, else `https://` with `MUMPEER_API_FP` |
 | `MUMPEER_API_SECRET` or `_FILE` | | |
 | `MUMPEER_DIAL_HOST` | the relay's public host | how the service itself reaches the relay |
+| `MEDIA_FILES` | `off` | `on`: the service takes uploads and links to files, video and HLS, and sends them to the listeners. Off, it only keeps queue, rights and time, and sends no sound or picture itself; then the settings for mumpeer, UDP, ffmpeg, bandwidth and storage below have no effect |
 | `MEDIA_DIRECT` | see above | `on` or `off` |
 | `MEDIA_PUBLIC_IPS` | | comma-separated |
 | `MEDIA_UDP_PORTS` | `50000-50199` | |
@@ -115,5 +116,7 @@ Check with `curl https://voice.example.com/media/v1/capabilities`. Then, in mumh
 
 - Only Murmur decides who someone is. The service gets no passwords, and clients get no secret of the server.
 - Addresses that people enter are fetched only when they lead to public addresses, checked again for every redirect and HLS segment. Do not put hosts into `MEDIA_ALLOW_HOSTS` that answer more than media.
+- With `MEDIA_FILES=on` people share files through your server. Who may add them is a rule of each channel; whether they may be shared is up to them and you.
+- A station's address goes to everyone who may listen, since their own players need it. Do not add addresses with a private key in them.
 - Uploads are stored under random names, checked with ffprobe and never executed or served back.
 - Keep ffmpeg up to date: it reads files from strangers. The systemd unit and the container run it without privileges.

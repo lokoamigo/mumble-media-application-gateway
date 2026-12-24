@@ -3,19 +3,32 @@ import { mkdirSync, rmSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes } from 'node:crypto';
-import { emptyDoc, type ChannelDoc, type Media } from './model.ts';
+import { emptyDoc, radioSource, type ChannelDoc, type Media } from './model.ts';
 
 export const newId = (): string => randomBytes(9).toString('base64url');
 const validId = (id: string) => /^[A-Za-z0-9_-]{12}$/.test(id);
 
 export interface StoredChannel { id: number; name: string; parent: number; doc: ChannelDoc }
 
-/** Without titles of a kind that this version does not know. */
-function known(doc: ChannelDoc): ChannelDoc {
-  const ok = (m: Media) => ['url', 'file', 'addon'].includes(m.source?.type);
+/** Without titles of a kind that this version does not know; and what needs MEDIA_FILES is put
+ *  aside while that is off, and back when it is on again. */
+export function tidy(doc: ChannelDoc, files: boolean): ChannelDoc {
+  const { withheld: old = { queue: [], library: [], playlists: [] }, ...rest } = doc;
+  const known = <T extends Media>(list: T[]) => list.filter(m => ['url', 'file', 'addon'].includes(m.source?.type))
+    // Stations were once sent by this service
+    .map(m => (m.source.type === 'url' && m.live && m.kind === 'audio' && !/\.m3u8/i.test(m.source.url) ? { ...m, source: radioSource(m.source.url) } : m));
+  const usable = (m: Media) => files || m.source.type === 'addon' || (m.source.type === 'url' && !m.probed);
+  const sort = <T extends Media>(list: T[], aside: T[]) => {
+    const all = known([...list, ...aside]);
+    return { here: all.filter(usable), aside: all.filter(m => !usable(m)) };
+  };
+  const queue = sort(doc.queue, old.queue), library = sort(doc.library, old.library);
+  const lists = doc.playlists.map(p => ({ p, ...sort(p.items, old.playlists.find(o => o.id === p.id)?.items ?? []) }));
+  const withheld = { queue: queue.aside, library: library.aside, playlists: lists.filter(l => l.aside.length).map(l => ({ id: l.p.id, items: l.aside })) };
   return {
-    ...doc, queue: doc.queue.filter(ok), library: doc.library.filter(ok), playlists: doc.playlists.map(p => ({ ...p, items: p.items.filter(ok) })),
-    ...(doc.queue.some(i => i.id === doc.current && !ok(i)) && { current: null, position: 0 })
+    ...rest, queue: queue.here, library: library.here, playlists: lists.map(l => ({ ...l.p, items: l.here })),
+    ...(!queue.here.some(i => i.id === doc.current) && { current: null, position: 0 }),
+    ...((withheld.queue.length || withheld.library.length || withheld.playlists.length) && { withheld })
   };
 }
 
@@ -36,12 +49,12 @@ export class Store {
       PRAGMA user_version = 1;`);
   }
 
-  load(): StoredChannel[] {
+  load(files: boolean): StoredChannel[] {
     return this.db.prepare('SELECT id, name, parent, doc FROM channels').all().map(row => {
       const saved = JSON.parse(String(row.doc)) as Partial<ChannelDoc>;
       const base = emptyDoc();
       const settings = { ...base.settings, ...saved.settings, rules: { ...base.settings.rules, ...saved.settings?.rules } };
-      return { id: Number(row.id), name: String(row.name), parent: Number(row.parent), doc: known({ ...base, ...saved, settings }) };
+      return { id: Number(row.id), name: String(row.name), parent: Number(row.parent), doc: tidy({ ...base, ...saved, settings }, files) };
     });
   }
 

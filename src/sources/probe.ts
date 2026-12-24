@@ -3,18 +3,20 @@ import path from 'node:path';
 import type { Config } from '../config.ts';
 import { MediaError } from '../errors.ts';
 import { childEnv, inputArgs, run, type Input } from '../media/ffmpeg.ts';
-import type { Media } from '../model.ts';
+import { radioSource, type Media } from '../model.ts';
 import type { NetGuard } from '../net/guard.ts';
 import { get, peek } from '../net/http.ts';
-import { decodeText } from './icy.ts';
 import { isHls, isOneStation, parsePlaylist, type Entry } from './playlist.ts';
 
 export interface Streams { audio: number | null; video: number | null; cover: number | null; duration: number | null; title: string; artist: string }
 
-/** How to play something right now. */
-export interface Resolved { input: 'radio' | 'net' | 'file' | 'clock'; url: string; live: boolean; streams: Streams }
+/** How to play something right now. `clock`: the clients play it, this service only keeps the time. */
+export interface Resolved { input: 'net' | 'file' | 'clock'; url: string; live: boolean; streams: Streams }
 
 const PEEK = 64 * 1024;
+function decodeText(bytes: Buffer): string {
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return bytes.toString('latin1'); }
+}
 const short = (s: unknown) => (typeof s === 'string' ? s.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 200) : '');
 
 export function pickStreams(info: any, maxHeight: number): Streams {
@@ -86,7 +88,7 @@ export class Prober {
     }
     const s = resolved!.streams;
     return [{
-      source: { type: 'url', url: this.guard.parse(raw).href },
+      source: resolved!.input === 'clock' ? radioSource(this.guard.parse(raw).href) : { type: 'url', url: this.guard.parse(raw).href },
       title: s.title || name || nameFromUrl(raw), artist: s.artist,
       kind: s.video != null ? 'video' : 'audio', live: resolved!.live, duration: resolved!.live ? null : s.duration, art: null, probed: true
     }];
@@ -104,7 +106,7 @@ export class Prober {
   }
 
   private async inspect(raw: string): Promise<{ resolved?: Resolved; name: string; list?: Entry[] }> {
-    const answer = await get(this.guard, raw, { 'Icy-MetaData': '1' });
+    const answer = await get(this.guard, raw);
     const type = (answer.headers.get('content-type') ?? '').toLowerCase();
     const station = short(decodeText(Buffer.from(answer.headers.get('icy-name') ?? '', 'latin1')));
     const listType = /mpegurl|scpls|x-pls/.test(type) || /\.(m3u8?|pls)$/i.test(answer.url.pathname);
@@ -113,12 +115,16 @@ export class Prober {
     const url = answer.url.href;
     if (icy || (endless && /^audio\//.test(type) && !listType)) {
       answer.close();
-      // Radio is read by this service itself, for the titles inside the stream
-      return { name: station, resolved: { input: 'radio', url, live: true, streams: { audio: 0, video: null, cover: null, duration: null, title: station, artist: '' } } };
+      return { name: station, resolved: { input: 'clock', url, live: true, streams: { audio: 0, video: null, cover: null, duration: null, title: station, artist: '' } } };
     }
     const start = await peek(answer, PEEK);
     const text = start.subarray(0, 4096).includes(0) ? '' : start.toString('utf8');
     if (text && isHls(text)) {
+      if (!this.config.files) {
+        // Players of the clients take a broadcast like any station; a recording is a file in pieces
+        if (!await this.onAir(text, url)) throw new MediaError('files-off');
+        return { name: station, resolved: { input: 'clock', url, live: true, streams: { audio: 0, video: null, cover: null, duration: null, title: station, artist: '' } } };
+      }
       const streams = await this.streams({ type: 'net', url });
       const live = streams.duration == null;
       return { name: station, resolved: { input: 'net', url, live, streams } };
@@ -126,8 +132,20 @@ export class Prober {
     const list = text && (listType || text.length < PEEK) ? parsePlaylist(text, url) : null;
     if (list) return { name: '', list };
     if (/^text\/html/.test(type)) throw new MediaError('unsupported', 'A web page, not a medium');
+    if (!this.config.files) throw new MediaError('files-off');
     const streams = await this.streams({ type: 'net', url });
     return { name: '', resolved: { input: 'net', url, live: false, streams } };
+  }
+
+  /** Whether an HLS playlist is still being written, looking at the first one behind a list of qualities. */
+  private async onAir(text: string, base: string): Promise<boolean> {
+    if (/^#EXT-X-STREAM-INF/m.test(text)) {
+      const first = /^#EXT-X-STREAM-INF.*\r?\n(?:#.*\r?\n)*([^#\r\n]+)/m.exec(text)?.[1].trim();
+      if (!first) throw new MediaError('unsupported');
+      text = (await peek(await get(this.guard, new URL(first, base).href), PEEK)).toString('utf8');
+    }
+    // The end of a long recording may be behind what was read
+    return /^#EXTINF/m.test(text) && !/^#EXT-X-(ENDLIST|PLAYLIST-TYPE:\s*VOD)/m.test(text) && text.length < PEEK;
   }
 
   /** A small JPEG from the cover inside the file, or from the picture of a video. */

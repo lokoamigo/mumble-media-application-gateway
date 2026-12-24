@@ -3,7 +3,9 @@ import type { Repeat, Rights, Settings, Status } from './model.ts';
 
 export const API_VERSIONS = [1];
 export const VERSION = '0.1.0';
-export const FEATURES: readonly string[] = ['audio', 'video', 'radio', 'hls', 'upload', 'library', 'playlists', 'relay', 'direct'];
+export const FEATURES: readonly string[] = ['radio', 'library', 'playlists'];
+/** With MEDIA_FILES=on, when the service sends sound and picture itself */
+export const FILE_FEATURES: readonly string[] = ['files', 'audio', 'video', 'hls', 'upload', 'relay', 'direct'];
 
 /** mumh5 puts this and 32 hex digits into its plugin identity, which only Ice can read. */
 export const IDENTITY_PREFIX = 'mumh5-media:1:';
@@ -27,7 +29,6 @@ export interface ChannelView {
   status: Status;
   error: string | null;
   item: ItemView | null;
-  nowPlaying: string | null;
   position: number;
   seekable: boolean;
   volume: number; maxVolume: number;

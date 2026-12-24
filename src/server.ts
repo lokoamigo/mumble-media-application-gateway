@@ -17,7 +17,7 @@ const log = logger('http');
 const MAX_SOCKETS = 2000;
 const MAX_UPLOADS = 4;
 
-const STATUS: Record<string, number> = { denied: 403, disabled: 403, 'not-in-channel': 403, 'too-large': 413, 'storage-full': 507, 'library-full': 507, unsupported: 415, 'too-fast': 429 };
+const STATUS: Record<string, number> = { denied: 403, disabled: 403, 'files-off': 403, 'not-in-channel': 403, 'too-large': 413, 'storage-full': 507, 'library-full': 507, unsupported: 415, 'too-fast': 429 };
 
 export function createServer(config: Config, service: Service, store: Store): http.Server {
   let uploads = 0;

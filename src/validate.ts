@@ -1,6 +1,6 @@
 // Checks on what clients send. Everything from outside goes through here first.
 import { MediaError } from './errors.ts';
-import type { Media } from './model.ts';
+import { RADIO, type Media } from './model.ts';
 
 type Fields = Record<string, unknown>;
 const bad = (name: string): never => { throw new MediaError('bad-request', `Bad ${name}`); };
@@ -29,7 +29,7 @@ export const flag = (m: Fields, name: string): boolean => (typeof m[name] === 'b
 /** Titles that an add-on in the clients plays. This service knows nothing about them, so the client names them. */
 export const addonTitles = (m: Fields): Media[] => {
   const addon = m.addon as Fields | undefined, titles = m.titles;
-  if (!addon || typeof addon !== 'object' || typeof addon.id !== 'string' || !/^[a-z][a-z0-9-]{0,39}$/.test(addon.id)) return bad('addon');
+  if (!addon || typeof addon !== 'object' || typeof addon.id !== 'string' || !/^[a-z][a-z0-9-]{0,39}$/.test(addon.id) || addon.id === RADIO) return bad('addon');
   if (!Array.isArray(titles) || !titles.length || titles.length > 200) return bad('titles');
   const { id } = addon, name = text(addon, 'name', 60);
   return titles.map((t: Fields | null) => {

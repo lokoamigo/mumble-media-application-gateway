@@ -4,7 +4,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import type { Config } from '../config.ts';
 import { MediaError } from '../errors.ts';
 
-export type Input = { type: 'net'; url: string } | { type: 'file'; path: string } | { type: 'pipe'; format?: string };
+export type Input = { type: 'net'; url: string } | { type: 'file'; path: string };
 
 const FILE_FORMATS = 'mov,matroska,webm,mp3,aac,ogg,flac,wav,w64,aiff';
 const NET_FORMATS = `${FILE_FORMATS},hls,mpegts,webvtt`;
@@ -17,7 +17,6 @@ export function childEnv(proxy?: string): NodeJS.ProcessEnv {
 export function inputArgs(input: Input): string[] {
   switch (input.type) {
     case 'file': return ['-protocol_whitelist', 'file', '-format_whitelist', FILE_FORMATS, '-i', `file:${input.path}`];
-    case 'pipe': return ['-protocol_whitelist', 'pipe', '-format_whitelist', `${FILE_FORMATS},mpegts`, ...(input.format ? ['-f', input.format] : []), '-i', 'pipe:0'];
     case 'net': return [
       '-protocol_whitelist', 'http,https,tls,tcp,httpproxy,crypto', '-format_whitelist', NET_FORMATS,
       '-user_agent', 'mumble-media-application-gateway', '-rw_timeout', '15000000', '-i', input.url
@@ -73,5 +72,5 @@ export function encodeArgs(config: Pick<Config, 'video' | 'audioKbps'>, o: Encod
 }
 
 export function startEncoder(config: Config, o: EncodeOptions): ChildProcess {
-  return spawn(config.ffmpeg, encodeArgs(config, o), { env: childEnv(o.proxy), stdio: [o.input.type === 'pipe' ? 'pipe' : 'ignore', 'ignore', 'pipe'] });
+  return spawn(config.ffmpeg, encodeArgs(config, o), { env: childEnv(o.proxy), stdio: ['ignore', 'ignore', 'pipe'] });
 }

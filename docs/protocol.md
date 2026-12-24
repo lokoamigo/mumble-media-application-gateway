@@ -58,7 +58,7 @@ Requests carry a number `n` and are answered with `{"t":"re","n","ok":true,"resu
 
 | Request | Fields | Right |
 |---|---|---|
-| `join` | `channel`, `routes` (in order), `video` → `{id, route, sdp, relay?: {host, tcp, fp, token}}` | listen, in the channel |
+| `join` | `channel`, `routes` (in order), `video` → `{id, route, sdp, relay?: {host, tcp, fp, token}}`; without files `{id, route: null}`, see below | listen, in the channel |
 | `answer` | `id`, `sdp` | |
 | `view` | `video` | |
 | `leave` | | |
@@ -88,7 +88,7 @@ sequenceDiagram
 
 ### State of a channel
 
-`id`, `rights {listen, control, queue, source, manage}` (of this person), `allow {audio, video, external, addons}`, `rev`, `playRev`, `queueRev`, `libraryRev`, `status` (`stopped`, `playing`, `paused`, `buffering`), `error`, `item {id, title, artist, kind, live, duration, art, addon}`, `nowPlaying`, `position` (seconds, when sent), `seekable`, `volume`, `maxVolume` (percent), `repeat`, `shuffle`, `queueLength`, `listeners`, `viewers`.
+`id`, `rights {listen, control, queue, source, manage}` (of this person), `allow {audio, video, external, addons}`, `rev`, `playRev`, `queueRev`, `libraryRev`, `status` (`stopped`, `playing`, `paused`, `buffering`), `error`, `item {id, title, artist, kind, live, duration, art, addon}`, `position` (seconds, when sent), `seekable`, `volume`, `maxVolume` (percent), `repeat`, `shuffle`, `queueLength`, `listeners`, `viewers`.
 
 `rights` are for showing the right buttons. The service checks each request again.
 
@@ -102,9 +102,17 @@ sequenceDiagram
 - `duration` in seconds, `live` for a broadcast: the server does not know either. Among several answers the median counts.
 - `failed`: the player cannot play the title. When most listeners say so and none is ready, the title is skipped with `not-playable`. A client without the add-on sends nothing.
 
+### Radio
+
+A station is a title of the same kind, with the add-on `radio` that every client has built in; its `key` is the address. Only the service makes such titles: `queue.add` with a `url` looks at the address once, and `titles` for `radio` are refused. A client plays the address itself and sends `report` like for any other.
+
+### Files
+
+`features` has `files` when the service sends media itself (`MEDIA_FILES=on`). Without it there are no `routes`, `uploadMb` is 0, uploads and addresses of files are refused with `files-off`, and `join` takes any `routes`, answers `route: null` and opens no media connection: the client is counted as a listener at once. There is no `answer` then; everything else is the same.
+
 ### Error codes
 
-`denied`, `disabled`, `not-in-channel`, `stale`, `too-fast`, `gone`, `empty`, `no-next`, `no-previous`, `not-seekable`, `bad-url`, `blocked-address`, `unreachable`, `unsupported`, `external-off`, `audio-off`, `video-off`, `addons-off`, `not-playable`, `not-allowed`, `queue-full`, `library-full`, `too-large`, `storage-full`, `server-busy`, `channel-full`, `no-route`, `no-certificate`, `relay-failed`, `connection-lost`, `relay-closed`, `source-failed`, `bad-rule`, `mumble-down`, `bad-request`, `unknown-request`. Clients treat unknown codes as a plain failure.
+`denied`, `disabled`, `not-in-channel`, `stale`, `too-fast`, `gone`, `empty`, `no-next`, `no-previous`, `not-seekable`, `bad-url`, `blocked-address`, `unreachable`, `unsupported`, `external-off`, `audio-off`, `video-off`, `addons-off`, `files-off`, `not-playable`, `not-allowed`, `queue-full`, `library-full`, `too-large`, `storage-full`, `server-busy`, `channel-full`, `no-route`, `no-certificate`, `relay-failed`, `connection-lost`, `relay-closed`, `source-failed`, `bad-rule`, `mumble-down`, `bad-request`, `unknown-request`. Clients treat unknown codes as a plain failure.
 
 ## Media
 
