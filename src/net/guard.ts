@@ -3,6 +3,7 @@
 // so a name cannot resolve to something else in between.
 import { lookup } from 'node:dns/promises';
 import net from 'node:net';
+import os from 'node:os';
 import { MediaError } from '../errors.ts';
 
 const blocked = new net.BlockList();
@@ -27,15 +28,22 @@ export interface Target { address: string; family: number }
 
 export class NetGuard {
   private readonly allowHosts: Set<string>;
-  constructor(allowHosts: string[]) { this.allowHosts = new Set(allowHosts); }
+  private readonly ownIps: string[];
+  /** ownIps: public addresses of this machine that it does not know itself, as behind NAT */
+  constructor(allowHosts: string[], ownIps: string[] = []) { this.allowHosts = new Set(allowHosts); this.ownIps = ownIps; }
+
+  /** What this machine offers on its public address may be closed to the outside by a firewall, but not to itself. */
+  private isOwn(address: string): boolean {
+    return this.ownIps.includes(address) || Object.values(os.networkInterfaces()).some(list => list?.some(i => i.address === address));
+  }
 
   /** An http(s) address a user gave, or that a server redirected to. */
-  parse(raw: string, base?: string): URL {
+  parse(raw: string, base?: string, max = 2048): URL {
     let url: URL;
     try { url = new URL(raw, base); } catch { throw new MediaError('bad-url'); }
     if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new MediaError('bad-url', 'Only http and https are allowed');
     if (url.username || url.password) throw new MediaError('bad-url', 'Addresses with a password are not allowed');
-    if (url.href.length > 2048) throw new MediaError('bad-url', 'The address is too long');
+    if (url.href.length > max) throw new MediaError('bad-url', 'The address is too long');
     url.hash = '';
     return url;
   }
@@ -57,7 +65,7 @@ export class NetGuard {
     }
     if (!found.length) throw new MediaError('unreachable');
     // One private address among them is enough to refuse: which one is used must not be luck
-    if (!allowed && found.some(t => !isPublicAddress(t.address))) throw new MediaError('blocked-address', `${host} is not a public address`);
+    if (!allowed && found.some(t => !isPublicAddress(t.address) || this.isOwn(t.address))) throw new MediaError('blocked-address', `${host} is not a public address`);
     return found.find(t => t.family === 4) ?? found[0];
   }
 }

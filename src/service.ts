@@ -253,7 +253,7 @@ export class Service {
         void this.push(c, this.rooms.keys()).then(() => c.send({ t: 'ready' }));
         return;
       }
-      void this.request(c, m);
+      this.request(c, m).catch(e => log.error(errorText(e)));
     });
   }
 
@@ -269,17 +269,19 @@ export class Service {
 
   private async request(c: Client, m: Message): Promise<void> {
     const n = m.n;
+    // An object here may not even turn into a string
+    const type = typeof m.t === 'string' ? m.t : '';
     try {
       if (!c.allow()) throw new MediaError('too-fast');
       if (!this.userOf(c)) throw new MediaError('denied');
-      const result = await this.handle(c, String(m.t), m);
+      const result = await this.handle(c, type, m);
       // The new state goes out before the answer, so the next request can build on it
       if (typeof m.channel === 'number') await this.push(c, [m.channel]);
       c.send({ t: 're', n, ok: true, result: result ?? null });
     } catch (e) {
       const code = e instanceof MediaError ? e.code : 'failed';
-      if (code === 'failed') log.error(`${String(m.t)}: ${e instanceof Error ? e.stack ?? e.message : String(e)}`);
-      else log.debug(`${c.name}: ${String(m.t)} refused: ${errorText(e)}`);
+      if (code === 'failed') log.error(`${type}: ${e instanceof Error ? e.stack ?? e.message : String(e)}`);
+      else log.debug(`${c.name}: ${type} refused: ${errorText(e)}`);
       c.send({ t: 're', n, ok: false, error: code });
       // Whoever acted on an old state gets the current one with the refusal
       if (code === 'stale' && typeof m.channel === 'number') { c.sent.delete(m.channel); void this.push(c, [m.channel]); }
@@ -471,8 +473,10 @@ export class Service {
   private async playlist(c: Client, channel: number, type: string, m: Message): Promise<unknown> {
     const room = await this.need(c, channel, 'queue', true);
     const lists = room.doc.playlists;
+    // All lists together: they are kept and sent as one document
+    const full = (more: number) => lists.reduce((sum, l) => sum + l.items.length, more) > this.config.limits.queue * 4;
     if (type === 'playlist.create') {
-      if (lists.length >= 100) throw new MediaError('library-full');
+      if (lists.length >= 100 || (m.fromQueue === true && full(room.doc.queue.length))) throw new MediaError('library-full');
       const items = m.fromQueue === true ? room.doc.queue.map(i => ({ ...plain(i), id: newId() })) : [];
       const list = { id: newId(), name: check.text(m, 'name', 80), items };
       lists.push(list);
@@ -485,6 +489,7 @@ export class Service {
       case 'playlist.remove': room.doc.playlists = lists.filter(x => x !== list); room.sweep(); break;
       case 'playlist.add': {
         if (list.items.length >= this.config.limits.queue) throw new MediaError('queue-full');
+        if (full(1)) throw new MediaError('library-full');
         list.items.push({ ...plain(found(room.doc.library, check.id(m, 'media'))), id: newId() });
         break;
       }

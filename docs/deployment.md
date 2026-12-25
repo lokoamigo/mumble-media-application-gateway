@@ -98,7 +98,7 @@ Check with `curl https://voice.example.com/media/v1/capabilities`. Then, in mumh
 | `MEDIA_DIRECT` | see above | `on` or `off` |
 | `MEDIA_PUBLIC_IPS` | | comma-separated |
 | `MEDIA_UDP_PORTS` | `50000-50199` | |
-| `MEDIA_ALLOW_HOSTS` | | hosts that may be fetched although they are private, for a media server in your own network |
+| `MEDIA_ALLOW_HOSTS` | | hosts that may be fetched although they are private or this machine itself, for a media server in your own network |
 | `MEDIA_VIDEO_CODEC` | `vp8` | or `h264` |
 | `MEDIA_VIDEO_KBPS`, `_HEIGHT`, `_FPS` | `2500`, `720`, `30` | upper limits |
 | `MEDIA_AUDIO_KBPS` | `160` | |
@@ -115,7 +115,7 @@ Check with `curl https://voice.example.com/media/v1/capabilities`. Then, in mumh
 ## Security
 
 - Only Murmur decides who someone is. The service gets no passwords, and clients get no secret of the server.
-- Addresses that people enter are fetched only when they lead to public addresses, checked again for every redirect and HLS segment. Do not put hosts into `MEDIA_ALLOW_HOSTS` that answer more than media.
+- Addresses that people enter are fetched only when they lead to public addresses, checked again for every redirect and HLS segment. This machine's own public addresses are refused too; behind NAT it knows them from `MEDIA_PUBLIC_IPS`. Other machines of yours with public addresses are not: if they trust this host, limit what it may reach in the firewall. Do not put hosts into `MEDIA_ALLOW_HOSTS` that answer more than media.
 - With `MEDIA_FILES=on` people share files through your server. Who may add them is a rule of each channel; whether they may be shared is up to them and you.
 - A station's address goes to everyone who may listen, since their own players need it. Do not add addresses with a private key in them.
 - Uploads are stored under random names, checked with ffprobe and never executed or served back.

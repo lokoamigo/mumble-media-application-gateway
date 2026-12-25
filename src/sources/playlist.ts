@@ -2,6 +2,7 @@
 
 export interface Entry { url: string; title: string; duration: number | null }
 const MAX_ENTRIES = 200;
+const MAX_TITLE = 200;
 
 export const isHls = (text: string): boolean => /^\s*#EXTM3U/.test(text) && /^#EXT-X-/m.test(text);
 
@@ -12,8 +13,10 @@ export function parseM3u(text: string): Entry[] {
     const line = raw.trim();
     if (!line) continue;
     if (line.startsWith('#')) {
-      const m = /^#EXTINF:\s*(-?\d+(?:\.\d+)?)[^,]*,(.*)$/.exec(line);
-      if (m) info = { title: m[2].trim(), duration: Number(m[1]) > 0 ? Number(m[1]) : null };
+      // The comma first: one expression for all of it takes minutes on a long line without one
+      const comma = line.indexOf(',');
+      const m = comma < 0 ? null : /^#EXTINF:\s*(-?\d+(?:\.\d+)?)/.exec(line.slice(0, comma));
+      if (m) info = { title: line.slice(comma + 1).trim().slice(0, MAX_TITLE), duration: Number(m[1]) > 0 ? Number(m[1]) : null };
       continue;
     }
     out.push({ url: line, title: info?.title ?? '', duration: info?.duration ?? null });
@@ -27,7 +30,7 @@ export function parsePls(text: string): Entry[] {
   const fields = new Map<string, string>();
   for (const line of text.split(/\r?\n/)) {
     const m = /^\s*(File|Title|Length)(\d+)\s*=(.*)$/i.exec(line);
-    if (m) fields.set(`${m[1].toLowerCase()}${Number(m[2])}`, m[3].trim());
+    if (m) fields.set(`${m[1].toLowerCase()}${Number(m[2])}`, m[3].trim().slice(0, m[1].toLowerCase() === 'file' ? undefined : MAX_TITLE));
   }
   const out: Entry[] = [];
   const numbers = [...fields.keys()].filter(k => k.startsWith('file')).map(k => Number(k.slice(4))).sort((a, b) => a - b);
@@ -52,6 +55,17 @@ const looksLikeList = (text: string) => {
   const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith('#'));
   return lines.length > 0 && lines.every(l => /^https?:\/\/\S+$/i.test(l));
 };
+
+/** The first list of segments that a list of qualities names, or null. */
+export function firstVariant(text: string): string | null {
+  let found = false;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line.startsWith('#EXT-X-STREAM-INF')) found = true;
+    else if (found && line && !line.startsWith('#')) return line;
+  }
+  return null;
+}
 
 /** Station lists name several servers of one station; lists of tracks have durations or many entries. */
 export const isOneStation = (entries: Entry[]): boolean =>

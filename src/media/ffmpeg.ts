@@ -3,6 +3,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import type { Config } from '../config.ts';
 import { MediaError } from '../errors.ts';
+import { forFfmpeg } from '../net/secure.ts';
 
 export type Input = { type: 'net'; url: string } | { type: 'file'; path: string };
 
@@ -10,7 +11,7 @@ const FILE_FORMATS = 'mov,matroska,webm,mp3,aac,ogg,flac,wav,w64,aiff';
 const NET_FORMATS = `${FILE_FORMATS},hls,mpegts,webvtt`;
 
 export function childEnv(proxy?: string): NodeJS.ProcessEnv {
-  // http_proxy covers http and https (CONNECT) in ffmpeg, HLS segments and redirects included
+  // http_proxy covers all of http in ffmpeg, HLS segments and redirects included
   return { PATH: process.env.PATH, LANG: 'C.UTF-8', AV_LOG_FORCE_NOCOLOR: '1', ...(proxy ? { http_proxy: proxy } : {}) };
 }
 
@@ -18,8 +19,9 @@ export function inputArgs(input: Input): string[] {
   switch (input.type) {
     case 'file': return ['-protocol_whitelist', 'file', '-format_whitelist', FILE_FORMATS, '-i', `file:${input.path}`];
     case 'net': return [
-      '-protocol_whitelist', 'http,https,tls,tcp,httpproxy,crypto', '-format_whitelist', NET_FORMATS,
-      '-user_agent', 'mumble-media-application-gateway', '-rw_timeout', '15000000', '-i', input.url
+      // No tls or httpproxy: with them a playlist could connect past the proxy, see net/secure.ts
+      '-protocol_whitelist', 'http,tcp,crypto', '-format_whitelist', NET_FORMATS,
+      '-user_agent', 'mumble-media-application-gateway', '-rw_timeout', '15000000', '-i', forFfmpeg(input.url)
     ];
   }
 }

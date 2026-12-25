@@ -100,7 +100,8 @@ export function createServer(config: Config, service: Service, store: Store): ht
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
   server.on('upgrade', (req: http.IncomingMessage, socket, head) => {
     socket.on('error', () => {});
-    if (!/\/v1\/ws$/.test(new URL(req.url ?? '/', 'http://localhost').pathname) || sockets.clients.size >= MAX_SOCKETS) { socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n'); return; }
+    // Not through URL, which throws on some addresses: nothing would catch that here
+    if (!/\/v1\/ws$/.test((req.url ?? '').split('?')[0]) || sockets.clients.size >= MAX_SOCKETS) { socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n'); return; }
     sockets.handleUpgrade(req, socket, head, ws => service.connected(ws));
   });
   // Proxies close quiet connections, and a client that vanished must not count as a listener
