@@ -52,12 +52,15 @@ cp deploy/example.env .env      # set the address, the Ice secret and the relay
 node --env-file=.env src/main.ts
 ```
 
+To try it on your own computer with a Mumble server and mumh5: [docs/local.md](docs/local.md).
+
 Docker, systemd, the reverse proxy and the ports are in [docs/deployment.md](docs/deployment.md).
 
 ## Documentation
 
 - [Technical plan and architecture](docs/architecture.md)
 - [Deployment and all settings](docs/deployment.md)
+- [Local test setup](docs/local.md)
 - [Protocol between client and service](docs/protocol.md)
 - [How mumpeer is used, and what had to change for it](docs/mumpeer.md)
 - [Limitations](docs/limitations.md)

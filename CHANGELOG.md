@@ -9,3 +9,5 @@ Internet radio plays in each client, started and stopped for everyone at once; t
 Files, video and uploads, sent over WebRTC directly or through mumpeer, only with `MEDIA_FILES=on`. It is off by default. Entries that need it are hidden while it is off, not deleted.
 
 Titles that an add-on in the clients plays, in the same queue: the server keeps queue, position and rights, and knows of the media only what the client that adds it says. `MEDIA_ADDONS=off` turns that off. This replaces the YouTube links of earlier builds and their `MEDIA_YOUTUBE…` settings; YouTube titles saved by those builds are dropped.
+
+`deploy/local` starts a Mumble server, this service and mumh5 in the browser on one computer, for trying it out.
