@@ -123,7 +123,7 @@ export class Room {
 
   /** A title for an add-on: the clients play it, this only keeps the time. */
   private keepTime(item: Media & { id: string }, on: RunHandlers): ClockRun {
-    return this.clock = new ClockRun(item.id, item.duration, this.listening, () => this.player.position(), on);
+    return this.clock = new ClockRun(item.id, item.duration, item.live, this.listening, () => this.player.position(), on);
   }
 
   /** What a listener's own player says about the current title. */

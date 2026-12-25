@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ClockRun } from '../src/media/clock.ts';
 
-function clock(duration: number | null, audience: number) {
+function clock(duration: number | null, audience: number, live = false) {
   const log: string[] = [], h = { at: 0 };
-  const run = new ClockRun('x', duration, audience, () => h.at, { started: () => log.push('started'), ended: (ok, _r, c) => log.push(ok ? 'end' : `failed ${c}`) });
+  const run = new ClockRun('x', duration, live, audience, () => h.at, { started: () => log.push('started'), ended: (ok, _r, c) => log.push(ok ? 'end' : `failed ${c}`) });
   return { run, log, h };
 }
 
@@ -48,4 +48,21 @@ test('a title is given up when most cannot play it, not for one', t => {
   other.run.report(1, { ready: true }, 2); other.run.report(2, { failed: true }, 2);
   assert.deepEqual(other.log, ['started']);
   other.run.stop();
+});
+
+test('a title of unknown length does not stay when nobody plays it', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  // Nobody has the add-on, or nobody listens; someone has it but agrees late; a broadcast; a length that comes later
+  const missing = clock(null, 2), empty = clock(null, 0), late = clock(null, 2), live = clock(null, 2, true), told = clock(null, 1), turned = clock(null, 1);
+  t.mock.timers.tick(1);
+  t.mock.timers.tick(4999);
+  t.mock.timers.tick(30000);
+  late.run.report(1, { ready: true }, 2);
+  told.run.report(1, { duration: 300 }, 1);
+  turned.run.endless();
+  t.mock.timers.tick(29000);
+  assert.deepEqual([missing.log, empty.log], [['started'], ['started', 'failed not-playable']]);
+  t.mock.timers.tick(60000);
+  assert.deepEqual(missing.log, ['started', 'failed not-playable']);
+  for (const c of [late, live, told, turned]) { assert.deepEqual(c.log, ['started']); c.run.stop(); }
 });

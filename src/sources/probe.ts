@@ -14,6 +14,7 @@ export interface Streams { audio: number | null; video: number | null; cover: nu
 export interface Resolved { input: 'net' | 'file' | 'clock'; url: string; live: boolean; streams: Streams }
 
 const PEEK = 64 * 1024;
+const LIST = 1024 * 1024; // a station that can be rewound for hours has a long list
 function decodeText(bytes: Buffer): string {
   try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return bytes.toString('latin1'); }
 }
@@ -122,7 +123,7 @@ export class Prober {
     if (text && isHls(text)) {
       if (!this.config.files) {
         // Players of the clients take a broadcast like any station; a recording is a file in pieces
-        if (!await this.onAir(text, url)) throw new MediaError('files-off');
+        if (!await this.onAir(url)) throw new MediaError('files-off');
         return { name: station, resolved: { input: 'clock', url, live: true, streams: { audio: 0, video: null, cover: null, duration: null, title: station, artist: '' } } };
       }
       const streams = await this.streams({ type: 'net', url });
@@ -138,14 +139,16 @@ export class Prober {
   }
 
   /** Whether an HLS playlist is still being written, looking at the first one behind a list of qualities. */
-  private async onAir(text: string, base: string): Promise<boolean> {
+  private async onAir(url: string): Promise<boolean> {
+    const read = async (href: string) => (await peek(await get(this.guard, href), LIST)).toString('utf8');
+    let text = await read(url);
     if (/^#EXT-X-STREAM-INF/m.test(text)) {
       const first = /^#EXT-X-STREAM-INF.*\r?\n(?:#.*\r?\n)*([^#\r\n]+)/m.exec(text)?.[1].trim();
       if (!first) throw new MediaError('unsupported');
-      text = (await peek(await get(this.guard, new URL(first, base).href), PEEK)).toString('utf8');
+      text = await read(new URL(first, url).href);
     }
     // The end of a long recording may be behind what was read
-    return /^#EXTINF/m.test(text) && !/^#EXT-X-(ENDLIST|PLAYLIST-TYPE:\s*VOD)/m.test(text) && text.length < PEEK;
+    return /^#EXTINF/m.test(text) && !/^#EXT-X-(ENDLIST|PLAYLIST-TYPE:\s*VOD)/m.test(text) && text.length < LIST;
   }
 
   /** A small JPEG from the cover inside the file, or from the picture of a video. */

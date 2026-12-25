@@ -98,9 +98,11 @@ sequenceDiagram
 
 `item.addon {id, name, key}` marks such a title: the server sends no sound or picture for it, only state and position, and clients that `join`ed play it with that add-on at that position. A client without the add-on shows the title and the add-on's name. While listening, a client sends `report {item, ready?, duration?, live?, failed?}`:
 
-- `ready`: its player stands at the position. The clock starts with the first of these, or after 5 seconds (`status` is `buffering` until then).
+- `ready`: its player stands at the position. Sent while `status` is `buffering`, and once when it gets there later. The clock starts with the first of these, or after 5 seconds (`status` is `buffering` until then).
 - `duration` in seconds, `live` for a broadcast: the server does not know either. Among several answers the median counts.
 - `failed`: the player cannot play the title. When most listeners say so and none is ready, the title is skipped with `not-playable`. A client without the add-on sends nothing.
+
+A title without a known length that is not live is skipped with `not-playable` when nobody has been `ready` for a minute; otherwise it would stay for ever.
 
 ### Radio
 
