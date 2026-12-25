@@ -1,5 +1,5 @@
 // A small HTTP/1 GET over the guard. Node's own client refuses SHOUTcast's "ICY 200 OK" answers,
-// and radio needs the body as an endless stream with the ICY metadata taken out.
+// and a radio station's body never ends.
 import net from 'node:net';
 import tls from 'node:tls';
 import { Readable } from 'node:stream';

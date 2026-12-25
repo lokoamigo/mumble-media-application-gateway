@@ -1,20 +1,24 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createHash, X509Certificate } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { rightsOf, validRule, type ChannelAccess } from '../src/access.ts';
 import { nonceOf, Tickets } from '../src/auth.ts';
 import { loadConfig } from '../src/config.ts';
 import { encodeArgs } from '../src/media/ffmpeg.ts';
 import { withCandidates } from '../src/media/peer.ts';
 import { rtpInfo, RtpJoiner } from '../src/media/rtp.ts';
-import { defaultSettings } from '../src/model.ts';
+import { defaultSettings, emptyDoc } from '../src/model.ts';
 import { isPublicAddress, NetGuard } from '../src/net/guard.ts';
 import { dechunk, parseHead } from '../src/net/http.ts';
 import { TICKET_PREFIX } from '../src/protocol.ts';
 import { linkIdentity } from '../src/relay/cert.ts';
-import { IcyFilter, parseStreamTitle } from '../src/sources/icy.ts';
 import { isHls, isOneStation, parsePlaylist } from '../src/sources/playlist.ts';
 import { nameFromUrl, pickStreams } from '../src/sources/probe.ts';
+import { Store, tidy } from '../src/store.ts';
+import { addonTitles } from '../src/validate.ts';
 
 test('only public addresses count as public', () => {
   for (const a of ['1.1.1.1', '93.184.216.34', '2606:4700::1111']) assert.ok(isPublicAddress(a), a);
@@ -47,21 +51,6 @@ test('SHOUTcast answers are understood', () => {
   assert.equal(head.headers.get('icy-name'), 'My: Radio');
   assert.equal(head.headers.get('icy-metaint'), '16');
   assert.equal(parseHead('SSH-2.0-OpenSSH'), null);
-});
-
-test('ICY metadata is taken out of the sound', async () => {
-  const meta = (s: string) => { const b = Buffer.from(s); const n = Math.ceil(b.length / 16); return Buffer.concat([Buffer.from([n]), b, Buffer.alloc(n * 16 - b.length)]); };
-  const wire = Buffer.concat([Buffer.from('AAAA'), meta("StreamTitle='It's on - me';StreamUrl='';"), Buffer.from('BBBB'), Buffer.from([0]), Buffer.from('CC')]);
-  for (const size of [1, 3, 200]) {
-    const titles: string[] = [];
-    const filter = new IcyFilter(4, t => titles.push(t));
-    for (let i = 0; i < wire.length; i += size) filter.write(wire.subarray(i, i + size));
-    filter.end();
-    assert.equal(Buffer.concat(await filter.toArray()).toString(), 'AAAABBBBCC');
-    assert.deepEqual(titles, ["It's on - me"]);
-  }
-  assert.equal(parseStreamTitle("StreamTitle='';"), '');
-  assert.equal(parseStreamTitle('nothing'), null);
 });
 
 test('playlists', () => {
@@ -160,7 +149,7 @@ test('link certificates are valid and all different', () => {
 });
 
 test('configuration', () => {
-  const base = { MUMBLE_ICE_SECRET: 's' };
+  const base: Record<string, string> = { MEDIA_FILES: 'on', MUMBLE_ICE_SECRET: 's' };
   const c = loadConfig(base);
   assert.equal(c.direct, true);
   assert.equal(loadConfig({ ...base, MEDIA_PUBLIC_URL: 'https://a.example/media/' }).publicUrl, 'https://a.example/media');
@@ -169,10 +158,49 @@ test('configuration', () => {
     { ...base, MUMPEER_API: 'https://10.0.0.1:7480', MUMPEER_API_SECRET: 'x' }, { ...base, MEDIA_UDP_PORTS: '5-1' }, { ...base, MEDIA_MAX_CHANNELS: 'many' }]) assert.throws(() => loadConfig(bad));
 });
 
+test('without files there is no way for media, and none is asked for', () => {
+  const c = loadConfig({ MUMBLE_ICE_SECRET: 's', MUMPEER_API: 'http://127.0.0.1:7480', MUMPEER_API_SECRET: 'x', MEDIA_DIRECT: 'on' });
+  assert.deepEqual([c.files, c.direct, c.relay], [false, false, null]);
+});
+
 test('ffmpeg only gets the protocols its input needs', () => {
   const args = (input: Parameters<typeof encodeArgs>[1]['input']) => encodeArgs(loadConfig({ MUMBLE_ICE_SECRET: 's' }), { input, seek: 0, audio: { index: 0, port: 1, ssrc: 1 }, video: null });
   const file = args({ type: 'file', path: '/x' });
   assert.equal(file[file.indexOf('-protocol_whitelist') + 1], 'file');
   const net = args({ type: 'net', url: 'http://a' });
   assert.ok(!net[net.indexOf('-protocol_whitelist') + 1].split(',').includes('file'));
+});
+
+test('titles for an add-on are checked', () => {
+  const addon = { id: 'example', name: 'Example' }, titles = [{ key: 'a:1', title: ' One\n', duration: 12.5 }, { key: 'b', title: 'Two', live: true, duration: 5, kind: 'audio' }];
+  const [one, two] = addonTitles({ addon, titles });
+  assert.deepEqual(one, { source: { type: 'addon', addon: 'example', name: 'Example', key: 'a:1' }, title: 'One', artist: '', kind: 'video', live: false, duration: 12.5, art: null, probed: true });
+  assert.deepEqual([two.live, two.duration, two.kind], [true, null, 'audio']);
+  for (const bad of [{ titles }, { addon }, { addon, titles: [] }, { addon, titles: Array(201).fill(titles[0]) }, { addon: { id: 'A', name: 'x' }, titles }, { addon: { id: 'a' }, titles }, { addon, titles: [null] },
+    { addon, titles: [{ key: 'a b', title: 'x' }] }, { addon, titles: [{ key: 'a' }] }, { addon, titles: [{ key: 'a', title: 'x', duration: -1 }] }]) assert.throws(() => addonTitles(bad as any), { code: 'bad-request' });
+});
+
+test('saved titles of an unknown kind are left out', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'mmag-store-'));
+  try {
+    const store = new Store(dir), item = (id: string, source: object) => ({ id, source, title: id, artist: '', kind: 'video', live: false, duration: null, art: null, probed: true, by: 'x' });
+    const old = item('old', { type: 'other', video: 'x' }), url = item('url', { type: 'url', url: 'http://x/' });
+    store.save({ id: 1, name: 'a', parent: 0, doc: { ...emptyDoc(), queue: [old, url], library: [old], playlists: [{ id: 'p', name: 'p', items: [old, url] }], current: 'old', position: 9 } as any });
+    const { doc } = store.load(true)[0];
+    assert.deepEqual([doc.queue.map(i => i.id), doc.library, doc.playlists[0].items.map(i => i.id), doc.current, doc.position], [['url'], [], ['url'], null, 0]);
+    store.close();
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('without files what needs them is put aside, and comes back', () => {
+  const m = (id: string, source: object, over = {}) => ({ id, source, title: id, artist: '', kind: 'audio', live: false, duration: null, art: null, probed: true, by: 'x', ...over });
+  const file = m('file', { type: 'file', file: 'f' }), url = m('url', { type: 'url', url: 'http://x/a.mp3' }), entry = m('entry', { type: 'url', url: 'http://x/b' }, { probed: false });
+  const station = m('station', { type: 'url', url: 'http://x/live' }, { live: true });
+  const doc = { ...emptyDoc(), queue: [file, station, entry], library: [url, station], playlists: [{ id: 'p', name: 'p', items: [file, entry] }], current: 'file', position: 5 } as any;
+  const off = tidy(doc, false);
+  assert.deepEqual([off.queue.map(i => i.id), off.library.map(i => i.id), off.playlists[0].items.map(i => i.id), off.current], [['station', 'entry'], ['station'], ['entry'], null]);
+  assert.deepEqual(off.queue[0].source, { type: 'addon', addon: 'radio', name: 'Internet radio', key: 'http://x/live' });
+  assert.deepEqual(tidy(structuredClone(off), false), off, 'a second start changes nothing');
+  const on = tidy(off, true);
+  assert.deepEqual([on.queue.map(i => i.id), on.library.map(i => i.id), on.playlists[0].items.map(i => i.id), on.withheld], [['station', 'entry', 'file'], ['station', 'url'], ['entry', 'file'], undefined]);
 });

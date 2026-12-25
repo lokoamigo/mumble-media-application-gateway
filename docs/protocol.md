@@ -58,14 +58,14 @@ Requests carry a number `n` and are answered with `{"t":"re","n","ok":true,"resu
 
 | Request | Fields | Right |
 |---|---|---|
-| `join` | `channel`, `routes` (in order), `video` → `{id, route, sdp, relay?: {host, tcp, fp, token}}` | listen, in the channel |
+| `join` | `channel`, `routes` (in order), `video` → `{id, route, sdp, relay?: {host, tcp, fp, token}}`; without files `{id, route: null}`, see below | listen, in the channel |
 | `answer` | `id`, `sdp` | |
 | `view` | `video` | |
 | `leave` | | |
 | `play` `pause` `stop` `next` `previous` `jump` `seek` | `channel`, `rev` (= `playRev`), `item` / `position` | control |
 | `volume` `repeat` `shuffle` | `channel`, `value` / `mode` / `on` | control |
-| `queue.get` `queue.add` `queue.remove` `queue.move` `queue.clear` | `url` or `media`, `play`; `item`; `to`, `rev` (= `queueRev`) | listen to read, queue to change, source for a new `url`, control for `play` |
-| `library.get` `library.add` `library.edit` `library.remove` | `url`, `title`; `item`, `favorite` | listen to read, source to change |
+| `queue.get` `queue.add` `queue.remove` `queue.move` `queue.clear` | `url`, `media` or `addon` with `titles`, `play`; `item`; `to`, `rev` (= `queueRev`) | listen to read, queue to change, source for a new `url` or `titles`, control for `play` |
+| `library.get` `library.add` `library.edit` `library.remove` | `url`, `title` or `addon` with `titles`; `item`, `favorite` | listen to read, source to change |
 | `playlist.create` `rename` `remove` `add` `take` `move` `load` | `playlist`, `name`, `fromQueue`, `media`, `item`, `to`, `rev` (= `libraryRev`), `replace`, `play` | queue |
 | `settings.get` `settings.set` | `settings` | manage; the manage rule itself only with Mumble's Write |
 
@@ -88,23 +88,33 @@ sequenceDiagram
 
 ### State of a channel
 
-`id`, `rights {listen, control, queue, source, manage}` (of this person), `allow {audio, video, external, youtube}`, `rev`, `playRev`, `queueRev`, `libraryRev`, `status` (`stopped`, `playing`, `paused`, `buffering`), `error`, `item {id, title, artist, kind, live, duration, art, youtube}`, `nowPlaying`, `position` (seconds, when sent), `seekable`, `volume`, `maxVolume` (percent), `repeat`, `shuffle`, `queueLength`, `listeners`, `viewers`.
+`id`, `rights {listen, control, queue, source, manage}` (of this person), `allow {audio, video, external, addons}`, `rev`, `playRev`, `queueRev`, `libraryRev`, `status` (`stopped`, `playing`, `paused`, `buffering`), `error`, `item {id, title, artist, kind, live, duration, art, addon}`, `position` (seconds, when sent), `seekable`, `volume`, `maxVolume` (percent), `repeat`, `shuffle`, `queueLength`, `listeners`, `viewers`.
 
 `rights` are for showing the right buttons. The service checks each request again.
 
-### YouTube titles
+### Titles for add-ons
 
-`features` has `youtube` when the server takes such links. `item.youtube` is a video id: the server sends no sound or picture for it, only state and position, and clients that `join`ed play the video in YouTube's embedded player at that position. Ask people before loading it, since it shows their address to Google. While listening, a client sends `report {item, ready?, duration?, live?, failed?}`:
+`features` has `addons` when the server takes titles that an add-on in the clients plays. `queue.add` and `library.add` take them instead of a `url`: `addon {id, name}` and `titles`, up to 200 of `{key, title, artist?, kind?, duration?, live?}`. `id` is a lowercase slug of up to 40 characters, `key` up to 200 printable ASCII characters without spaces that mean something to the add-on only, `kind` is `video` unless it is `audio`.
 
-- `ready`: its player stands at the position. The clock starts with the first of these, or after 5 seconds (`status` is `buffering` until then).
+`item.addon {id, name, key}` marks such a title: the server sends no sound or picture for it, only state and position, and clients that `join`ed play it with that add-on at that position. A client without the add-on shows the title and the add-on's name. While listening, a client sends `report {item, ready?, duration?, live?, failed?}`:
+
+- `ready`: its player stands at the position. Sent while `status` is `buffering`, and once when it gets there later. The clock starts with the first of these, or after 5 seconds (`status` is `buffering` until then).
 - `duration` in seconds, `live` for a broadcast: the server does not know either. Among several answers the median counts.
-- `failed`: the player refused the title. When most listeners say so and none is ready, the title is skipped with `not-embeddable`.
+- `failed`: the player cannot play the title. When most listeners say so and none is ready, the title is skipped with `not-playable`. A client without the add-on sends nothing.
 
-`queue.add` and `library.add` answer with `partial: true` when a playlist may have more titles than were added.
+A title without a known length that is not live is skipped with `not-playable` when nobody has been `ready` for a minute; otherwise it would stay for ever.
+
+### Radio
+
+A station is a title of the same kind, with the add-on `radio` that every client has built in; its `key` is the address. Only the service makes such titles: `queue.add` with a `url` looks at the address once, and `titles` for `radio` are refused. A client plays the address itself and sends `report` like for any other.
+
+### Files
+
+`features` has `files` when the service sends media itself (`MEDIA_FILES=on`). Without it there are no `routes`, `uploadMb` is 0, uploads and addresses of files are refused with `files-off`, and `join` takes any `routes`, answers `route: null` and opens no media connection: the client is counted as a listener at once. There is no `answer` then; everything else is the same.
 
 ### Error codes
 
-`denied`, `disabled`, `not-in-channel`, `stale`, `too-fast`, `gone`, `empty`, `no-next`, `no-previous`, `not-seekable`, `bad-url`, `blocked-address`, `unreachable`, `unsupported`, `external-off`, `audio-off`, `video-off`, `youtube-off`, `not-embeddable`, `not-allowed`, `queue-full`, `library-full`, `too-large`, `storage-full`, `server-busy`, `channel-full`, `no-route`, `no-certificate`, `relay-failed`, `connection-lost`, `relay-closed`, `source-failed`, `bad-rule`, `mumble-down`, `bad-request`, `unknown-request`. Clients treat unknown codes as a plain failure.
+`denied`, `disabled`, `not-in-channel`, `stale`, `too-fast`, `gone`, `empty`, `no-next`, `no-previous`, `not-seekable`, `bad-url`, `blocked-address`, `unreachable`, `unsupported`, `external-off`, `audio-off`, `video-off`, `addons-off`, `files-off`, `not-playable`, `not-allowed`, `queue-full`, `library-full`, `too-large`, `storage-full`, `server-busy`, `channel-full`, `no-route`, `no-certificate`, `relay-failed`, `connection-lost`, `relay-closed`, `source-failed`, `bad-rule`, `mumble-down`, `bad-request`, `unknown-request`. Clients treat unknown codes as a plain failure.
 
 ## Media
 

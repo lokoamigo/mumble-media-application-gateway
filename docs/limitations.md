@@ -1,8 +1,10 @@
 # Limitations
 
 - **Only mumh5 shows the player.** Other Mumble clients work as before but have no media.
-- **No DRM**, and no page addresses of video sites except YouTube: an address must lead to a media file, a stream or a playlist.
-- **YouTube** titles do not pass through this server. Every listener's client plays them in YouTube's own embedded player, so each of them connects to Google, titles whose owner forbids embedding do not play, and YouTube may ask for a sign-in, which often happens with a VPN. Listeners are a fraction of a second apart, not exact as with one stream. Without an API key a playlist gives its first 15 titles. Mixes and the private lists (liked, watch later) are not supported.
+- **No DRM**, and no page addresses of video sites: an address must lead to a media file, a stream or a playlist.
+- **Radio plays in each client**, not through this server. Starting, stopping and changing the station happen for everyone at once, but stations send no common time, so two people can hear the same thing some seconds apart. Each listener connects to the station, which sees their IP address and counts them. The song title inside the stream is not shown. A browser does not open a station without HTTPS, and Firefox plays no HLS; the desktop app plays both, HLS only from stations that allow other sites (CORS).
+- **Files are off** unless `MEDIA_FILES=on`: no uploads, and links to files, videos and recordings are refused with `files-off`. What was there before stays stored but hidden until files are on again. The points about bandwidth, video, sound tracks and mumpeer below only matter with files on.
+- **Titles for add-ons** do not pass through this server. An add-on in every listener's client plays them, so each of them connects to wherever the add-on gets them from, and people without the add-on see only the title. The client that adds a title names it; the server cannot check that. Listeners are a fraction of a second apart, not exact as with one stream.
 - **Upload bandwidth grows with the listeners.** About 0.2 Mbit/s for sound and up to 2.7 Mbit/s with video at the default settings, each. Someone who hides the picture gets no video.
 - **One quality per channel.** There is no second, smaller encode for slow connections. Lower `MEDIA_VIDEO_KBPS` or `MEDIA_VIDEO_HEIGHT` for everyone.
 - **Video is encoded on the CPU** (VP8 by default). Expect roughly one to two cores per channel that plays 720p video. Sound needs very little.

@@ -26,8 +26,6 @@ export interface PlayerHooks {
 export class Player {
   status: Status = 'stopped';
   error: string | null = null;
-  /** What a radio station says it plays */
-  nowPlaying: string | null = null;
   rev = 1;
   playRev = 1;
   queueRev = 1;
@@ -100,7 +98,6 @@ export class Player {
           this.broken = 0;
           this.touch();
         },
-        title: text => { if (live() && text !== this.nowPlaying) { this.nowPlaying = text.slice(0, 200) || null; this.touch(); } },
         ended: (ok, reason, code) => { if (live()) this.ended(item, ok, reason, code); }
       });
     }).catch(e => { if (live()) this.ended(item, false, errorText(e), e instanceof MediaError ? e.code : undefined); });
@@ -117,7 +114,7 @@ export class Player {
     if (played > HEALTHY) this.attempt = 0;
     log.warn(`${item.title}: ${reason}`);
     // Refused for good: another try gives the same answer
-    const final = code === 'blocked-address' || code === 'bad-url' || code === 'unsupported' || code === 'not-allowed' || code === 'not-embeddable';
+    const final = code === 'blocked-address' || code === 'bad-url' || code === 'unsupported' || code === 'not-allowed' || code === 'not-playable' || code === 'files-off';
     const limit = item.live ? RETRY_DELAYS.length : 2;
     if (final || this.attempt >= limit) {
       this.attempt = 0;
@@ -167,7 +164,6 @@ export class Player {
     if (remember && this.doc.current && this.doc.current !== id) this.history = [...this.history.slice(-99), this.doc.current];
     this.bag = this.bag.filter(x => x !== id);
     this.doc.current = id;
-    this.nowPlaying = null;
     this.launch(0);
   }
 
@@ -183,7 +179,6 @@ export class Player {
     this.wanted = false;
     this.status = 'stopped';
     this.base = 0;
-    this.nowPlaying = null;
     this.history = [];
     this.bag = [];
   }

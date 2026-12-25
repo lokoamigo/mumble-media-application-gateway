@@ -8,26 +8,24 @@ import { ClockRun, type Report } from './media/clock.ts';
 import { startRun, type MediaKind } from './media/pipeline.ts';
 import { Peer } from './media/peer.ts';
 import { Pacer, RtpJoiner } from './media/rtp.ts';
-import type { ChannelDoc, Media, Source } from './model.ts';
+import { RADIO, radioSource, type ChannelDoc, type Media, type Source } from './model.ts';
 import type { RunHandlers } from './media/pipeline.ts';
-import type { NetGuard } from './net/guard.ts';
-import type { YouTube } from './sources/youtube.ts';
 import { Player } from './player.ts';
 import type { Input } from './media/ffmpeg.ts';
 import type { Prober, Resolved } from './sources/probe.ts';
 import { newId, type Store, type StoredChannel } from './store.ts';
 
 const log = logger('room');
+/** Someone who listens. A Peer gets sound and picture; without MEDIA_FILES nothing is sent, and people are only counted. */
+export type Listener = Pick<Peer, 'video' | 'connected' | 'onConnected' | 'send' | 'close'>;
 const SAVE_DELAY = 1000;
 /** An empty channel plays on for this long: someone who reconnects or was moved by mistake is back by then. */
 const EMPTY_GRACE = 10000;
 
 export interface Shared {
   config: Config;
-  guard: NetGuard;
   proxy: string;
   prober: Prober;
-  youtube: YouTube;
   store: Store;
   /** Whether another channel may start playing now */
   mayPlay(room: Room): boolean;
@@ -35,7 +33,7 @@ export interface Shared {
 
 export class Room {
   readonly player: Player;
-  readonly listeners = new Set<Peer>();
+  readonly listeners = new Set<Listener>();
   libraryRev = 1;
   onChange: () => void = () => {};
   private readonly shared: Shared;
@@ -55,7 +53,7 @@ export class Room {
     this.player = new Player(stored.doc, {
       now: () => performance.now(),
       resolve: item => this.resolve(item),
-      run: (item, resolved, seek, on) => resolved.input === 'clock' ? this.keepTime(item, on) : startRun(shared.config, shared.guard, shared.proxy, {
+      run: (item, resolved, seek, on) => resolved.input === 'clock' ? this.keepTime(item, on) : startRun(shared.config, shared.proxy, {
         resolved, seek, path: item.source.type === 'file' ? shared.store.filePath(item.source.file) : undefined,
         audio: stored.doc.settings.audio, video: stored.doc.settings.video
       }, on),
@@ -90,9 +88,11 @@ export class Room {
 
   /** Why the channel's settings refuse a medium, or null. */
   refuses(media: Pick<Media, 'source' | 'kind' | 'probed'>): string | null {
-    const { audio, video, external, youtube } = this.doc.settings;
+    const { audio, video, external, addons } = this.doc.settings;
     if (media.source.type !== 'file' && !external) return 'external-off';
-    if (media.source.type === 'youtube' && !(youtube && this.shared.config.youtube.on)) return 'youtube-off';
+    if (media.source.type === 'addon' && media.source.addon !== RADIO && !(addons && this.shared.config.addons)) return 'addons-off';
+    // An entry of a list may be a station; a look at it shows that when it is played
+    if (!this.shared.config.files && (media.source.type === 'file' || (media.source.type === 'url' && media.probed))) return 'files-off';
     if (!media.probed) return audio || video ? null : 'audio-off';
     if (media.kind === 'video' && !video) return 'video-off';
     if (media.kind === 'audio' && !audio) return 'audio-off';
@@ -101,20 +101,19 @@ export class Room {
 
   private async resolve(item: Media & { id: string }): Promise<Resolved> {
     if (this.refuses(item)) throw new MediaError('not-allowed');
-    if (!this.shared.mayPlay(this)) throw new MediaError('server-busy');
+    if (item.source.type !== 'addon' && !this.shared.mayPlay(this)) throw new MediaError('server-busy');
     if (item.source.type === 'file') {
       const streams = await this.shared.prober.streams({ type: 'file', path: this.shared.store.filePath(item.source.file) });
       return { input: 'file', url: '', live: false, streams };
     }
-    if (item.source.type === 'youtube') {
-      if (!item.art) void this.findArt(item);
+    if (item.source.type === 'addon') {
       return { input: 'clock', url: '', live: item.live, streams: { audio: 0, video: 0, cover: null, duration: item.duration, title: '', artist: '' } };
     }
     let failure: unknown;
     for (const url of [item.source.url, ...item.source.mirrors ?? []]) {
       try {
         const resolved = await this.shared.prober.forPlayback(url);
-        if (!item.probed) this.learn(item, resolved);
+        if (!item.probed) this.learn(item, resolved, url);
         if (this.refuses(item)) throw new MediaError('not-allowed');
         return resolved;
       } catch (e) { failure = e; }
@@ -122,15 +121,15 @@ export class Room {
     throw failure;
   }
 
-  /** A title from YouTube: the clients play it, this only keeps the time. */
+  /** A title for an add-on: the clients play it, this only keeps the time. */
   private keepTime(item: Media & { id: string }, on: RunHandlers): ClockRun {
-    return this.clock = new ClockRun(item.id, item.duration, this.listening, () => this.player.position(), on);
+    return this.clock = new ClockRun(item.id, item.duration, item.live, this.listening, () => this.player.position(), on);
   }
 
   /** What a listener's own player says about the current title. */
   report(session: number, itemId: string, r: Report): void {
     const item = this.player.current;
-    if (!item || item.id !== itemId || item.source.type !== 'youtube' || this.clock?.item !== itemId) return;
+    if (!item || item.id !== itemId || item.source.type !== 'addon' || this.clock?.item !== itemId) return;
     if (r.live && !item.live) {
       item.live = true;
       item.duration = null;
@@ -146,23 +145,25 @@ export class Room {
     this.player.refresh();
   }
 
-  private learn(item: Media & { id: string }, r: Resolved): void {
+  private learn(item: Media & { id: string }, r: Resolved, url: string): void {
     item.probed = true;
+    if (r.input === 'clock') item.source = radioSource(url);
     item.live = r.live;
     item.kind = r.streams.video != null ? 'video' : 'audio';
     item.duration = r.live ? null : r.streams.duration ?? item.duration;
     item.artist ||= r.streams.artist;
     this.player.queueRev++;
+    // The clients have to know what to play before the clock runs
+    if (r.input === 'clock') this.player.refresh();
     void this.findArt(item);
   }
 
   /** Looks for a cover in the background and gives it to every entry of the same source. */
   async findArt(media: Media): Promise<void> {
-    if (media.live || media.art) return;
     const { source } = media;
-    // YouTube's picture is fetched here once, so that showing it tells YouTube nothing about the clients
+    if (media.live || media.art || source.type === 'addon' || !this.shared.config.files) return;
     const input: Input = source.type === 'file' ? { type: 'file', path: this.shared.store.filePath(source.file) }
-      : { type: 'net', url: source.type === 'youtube' ? `https://i.ytimg.com/vi/${source.video}/hqdefault.jpg` : source.url };
+      : { type: 'net', url: source.url };
     try {
       const streams = await this.shared.prober.streams(input);
       const jpeg = await this.shared.prober.art(input, streams);
@@ -189,6 +190,7 @@ export class Room {
 
   /** Files and covers nothing refers to any more. */
   sweep(): void {
+    if (this.doc.withheld) return; // they still refer to some
     const used = new Set<string>(), art = new Set<string>();
     for (const m of this.everything()) { if (m.source.type === 'file') used.add(m.source.file); if (m.art) art.add(m.art); }
     for (const f of this.shared.store.fileIds(this.id)) if (!used.has(f)) this.shared.store.removeFile(f);
@@ -200,8 +202,8 @@ export class Room {
   get viewers(): number { return this.player.current?.kind === 'video' ? [...this.listeners].filter(l => l.connected && l.video).length : 0; }
   get listening(): number { return [...this.listeners].filter(l => l.connected).length; }
 
-  add(peer: Peer): void { this.listeners.add(peer); }
-  remove(peer: Peer): void {
+  add(peer: Listener): void { this.listeners.add(peer); }
+  remove(peer: Listener): void {
     if (!this.listeners.delete(peer)) return;
     if (!this.listeners.size) this.pacer.clear();
     this.player.refresh();
@@ -254,4 +256,4 @@ export class Room {
 export const sameSource = (a: Source, b: Source): boolean =>
   a.type === 'url' ? b.type === 'url' && a.url === b.url
     : a.type === 'file' ? b.type === 'file' && a.file === b.file
-    : b.type === 'youtube' && a.video === b.video;
+    : b.type === 'addon' && a.addon === b.addon && a.key === b.key;

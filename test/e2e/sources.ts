@@ -33,6 +33,8 @@ export async function serve(dir: string): Promise<Origin> {
     if (name === '/redirect') { res.writeHead(302, { Location: '/song.mp3' }).end(); return; }
     if (name === '/page') { res.writeHead(200, { 'Content-Type': 'text/html' }).end('<html>hello</html>'); return; }
     if (name === '/list.m3u') { res.writeHead(200, { 'Content-Type': 'audio/x-mpegurl' }).end('#EXTM3U\n#EXTINF:6,First\nsong.mp3\n#EXTINF:5,Second\ntone.wav\n'); return; }
+    if (name === '/mixed.m3u') { res.writeHead(200, { 'Content-Type': 'audio/x-mpegurl' }).end('#EXTM3U\n#EXTINF:6,A file\nsong.mp3\n#EXTINF:-1,On air\nlive/index.m3u8\n'); return; }
+    if (name === '/live/index.m3u8') { res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl' }).end('#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:7\n#EXTINF:4,\n../hls/index0.ts\n'); return; }
     if (name === '/station.pls') { res.writeHead(200, { 'Content-Type': 'audio/x-scpls' }).end(`[playlist]\nFile1=${origin.url}/dead\nTitle1=Station\nLength1=-1\nFile2=${origin.icyUrl}/\nTitle2=Station\nLength2=-1\n`); return; }
     if (name === '/evil.m3u8') { res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl' }).end('#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nhttp://localhost:1/inside.ts\n#EXTINF:4,\nfile:///etc/passwd\n#EXT-X-ENDLIST\n'); return; }
     const file = path.join(dir, name);

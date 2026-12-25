@@ -17,7 +17,7 @@ const log = logger('http');
 const MAX_SOCKETS = 2000;
 const MAX_UPLOADS = 4;
 
-const STATUS: Record<string, number> = { denied: 403, disabled: 403, 'not-in-channel': 403, 'too-large': 413, 'storage-full': 507, 'library-full': 507, unsupported: 415, 'too-fast': 429 };
+const STATUS: Record<string, number> = { denied: 403, disabled: 403, 'files-off': 403, 'not-in-channel': 403, 'too-large': 413, 'storage-full': 507, 'library-full': 507, unsupported: 415, 'too-fast': 429 };
 
 export function createServer(config: Config, service: Service, store: Store): http.Server {
   let uploads = 0;
@@ -97,7 +97,7 @@ export function createServer(config: Config, service: Service, store: Store): ht
     ? https.createServer({ ...options, cert: readFileSync(config.tls.cert), key: readFileSync(config.tls.key) }, listener)
     : http.createServer(options, listener);
 
-  const sockets = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
   server.on('upgrade', (req: http.IncomingMessage, socket, head) => {
     socket.on('error', () => {});
     if (!/\/v1\/ws$/.test(new URL(req.url ?? '/', 'http://localhost').pathname) || sockets.clients.size >= MAX_SOCKETS) { socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n'); return; }

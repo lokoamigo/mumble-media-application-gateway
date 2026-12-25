@@ -14,7 +14,9 @@ export interface Config {
   publicIps: string[];
   udpPorts: [number, number];
   allowHosts: string[];
-  youtube: { on: boolean; key: string };
+  addons: boolean;
+  /** Whether this service itself takes, keeps and sends media; without it, it only keeps the time */
+  files: boolean;
   ffmpeg: string;
   ffprobe: string;
   video: { codec: 'vp8' | 'h264'; kbps: number; height: number; fps: number };
@@ -82,9 +84,10 @@ export function loadConfig(env: Env = process.env): Config {
     relay = { api: api.origin, secret: relaySecret, fingerprint, dialHost: env.MUMPEER_DIAL_HOST?.trim() ?? '' };
   }
 
+  const files = env.MEDIA_FILES === 'on';
   const publicIps = list(env.MEDIA_PUBLIC_IPS);
-  const direct = env.MEDIA_DIRECT ? env.MEDIA_DIRECT === 'on' : !relay || publicIps.length > 0;
-  if (!direct && !relay) throw new Error('With MEDIA_DIRECT=off a relay is needed: set MUMPEER_API');
+  const direct = files && (env.MEDIA_DIRECT ? env.MEDIA_DIRECT === 'on' : !relay || publicIps.length > 0);
+  if (files && !direct && !relay) throw new Error('With MEDIA_DIRECT=off a relay is needed: set MUMPEER_API');
   const ports = /^(\d+)-(\d+)$/.exec(env.MEDIA_UDP_PORTS || '50000-50199');
   if (!ports || Number(ports[1]) < 1024 || Number(ports[2]) > 65535 || Number(ports[1]) >= Number(ports[2])) throw new Error('MEDIA_UDP_PORTS must be a range like 50000-50199');
   const codec = env.MEDIA_VIDEO_CODEC || 'vp8';
@@ -96,10 +99,11 @@ export function loadConfig(env: Env = process.env): Config {
     tls: cert && key ? { cert, key } : null,
     dataDir: path.resolve(env.MEDIA_DATA_DIR || 'data'),
     ice: { host: iceHost, port: icePort, secret: iceSecret, serverId: int(env, 'MUMBLE_SERVER_ID', 1, 1, 1e9) },
-    relay, direct, publicIps,
+    relay: files ? relay : null, direct, publicIps,
     udpPorts: [Number(ports[1]), Number(ports[2])],
     allowHosts: list(env.MEDIA_ALLOW_HOSTS).map(h => h.toLowerCase()),
-    youtube: { on: env.MEDIA_YOUTUBE !== 'off', key: secret(env, 'MEDIA_YOUTUBE_KEY') },
+    addons: env.MEDIA_ADDONS !== 'off',
+    files,
     ffmpeg: env.MEDIA_FFMPEG || 'ffmpeg',
     ffprobe: env.MEDIA_FFPROBE || 'ffprobe',
     video: {

@@ -6,9 +6,6 @@ import type { ChildProcess } from 'node:child_process';
 import type { Config } from '../config.ts';
 import { errorText } from '../errors.ts';
 import { logger } from '../log.ts';
-import type { NetGuard } from '../net/guard.ts';
-import { get, type Response } from '../net/http.ts';
-import { decodeText, IcyFilter } from '../sources/icy.ts';
 import type { Resolved } from '../sources/probe.ts';
 import { startEncoder, type Input } from './ffmpeg.ts';
 import { rtpInfo, type RtpInfo } from './rtp.ts';
@@ -21,7 +18,6 @@ export type MediaKind = 'audio' | 'video';
 export interface RunHandlers {
   packet(kind: MediaKind, data: Buffer, info: RtpInfo): void;
   started(): void;
-  title(text: string): void;
   /** ok: the medium played to its end */
   ended(ok: boolean, reason: string, code?: string): void;
 }
@@ -39,9 +35,8 @@ async function receiver(kind: MediaKind, ssrc: number, on: (kind: MediaKind, dat
   return socket;
 }
 
-export function startRun(config: Config, guard: NetGuard, proxy: string, options: RunOptions, on: RunHandlers): Run {
+export function startRun(config: Config, proxy: string, options: RunOptions, on: RunHandlers): Run {
   let child: ChildProcess | null = null;
-  let radio: Response | null = null;
   let over = false;
   let seen = false;
   let last = Date.now();
@@ -52,7 +47,6 @@ export function startRun(config: Config, guard: NetGuard, proxy: string, options
     if (over) return;
     over = true;
     clearInterval(watchdog);
-    radio?.close();
     child?.kill('SIGKILL');
     for (const s of sockets) s.close();
     if (!silent) on.ended(ok, reason);
@@ -69,15 +63,7 @@ export function startRun(config: Config, guard: NetGuard, proxy: string, options
 
   void (async () => {
     const { resolved } = options;
-    let input: Input;
-    if (resolved.input === 'file') input = { type: 'file', path: options.path! };
-    else if (resolved.input === 'net') input = { type: 'net', url: resolved.url };
-    else {
-      radio = await get(guard, resolved.url, { 'Icy-MetaData': '1' });
-      if (over) return radio.close();
-      const station = radio.headers.get('content-type') ?? '';
-      input = { type: 'pipe', format: /aac/.test(station) ? 'aac' : /mpeg$|mp3/.test(station) ? 'mp3' : undefined };
-    }
+    const input: Input = resolved.input === 'file' ? { type: 'file', path: options.path! } : { type: 'net', url: resolved.url };
     const target = async (kind: MediaKind, index: number | null, wanted: boolean) => {
       if (index == null || !wanted) return null;
       const ssrc = randomInt(1, 0x7fffffff);
@@ -94,18 +80,6 @@ export function startRun(config: Config, guard: NetGuard, proxy: string, options
     child.on('error', e => finish(false, errorText(e)));
     // The last packets are still in the sockets when the process ends
     child.on('close', code => setTimeout(() => finish(code === 0 && seen, code === 0 ? 'end' : errors.trim() || `ffmpeg ended with ${code}`), 60));
-    if (radio) {
-      const interval = Number(radio.headers.get('icy-metaint'));
-      const stdin = child.stdin!;
-      stdin.on('error', () => {});
-      const source = interval > 0 && interval < 1e6
-        ? radio.body.pipe(new IcyFilter(interval, title => { if (!over) on.title(title); }))
-        : radio.body;
-      radio.body.on('close', () => stdin.end());
-      source.pipe(stdin);
-      const name = radio.headers.get('icy-name');
-      if (name) log.debug(`radio ${decodeText(Buffer.from(name, 'latin1'))}`);
-    }
   })().catch(e => finish(false, errorText(e)));
 
   return { stop: () => finish(false, 'stopped', true) };

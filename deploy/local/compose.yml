@@ -1,0 +1,64 @@
+# Everything on this computer, to try it out and to develop. Reachable from this computer only, and
+# with known passwords: not for a real server. See docs/local.md.
+#   docker compose -f deploy/local/compose.yml up -d --build
+name: mmag-local
+
+services:
+  mumble:
+    image: mumblevoip/mumble-server:v1.5.939
+    restart: unless-stopped
+    environment:
+      MUMBLE_SUPERUSER_PASSWORD: local
+      MUMBLE_CONFIG_REGISTER_NAME: Local test server
+      MUMBLE_CONFIG_ICE: tcp -h 0.0.0.0 -p 6502
+      MUMBLE_CONFIG_ICESECRETREAD: local
+      MUMBLE_CONFIG_ICESECRETWRITE: local
+      # Everyone comes from the same address here
+      MUMBLE_CONFIG_AUTOBAN_SUCCESSFUL_CONNECTIONS: "false"
+    ports:
+      - "127.0.0.1:64766:64738/tcp"
+      - "127.0.0.1:64766:64738/udp"
+      - "127.0.0.1:6566:6502/tcp"
+    volumes: ["mumble:/data"]
+
+  media:
+    build: { context: ../.., dockerfile: deploy/Dockerfile }
+    restart: unless-stopped
+    init: true
+    # As in deploy/compose.yml: files go out through UDP ports that need no mapping this way
+    network_mode: host
+    depends_on: [mumble]
+    environment:
+      MEDIA_LISTEN: 127.0.0.1:18471
+      MEDIA_PUBLIC_URL: http://127.0.0.1:18471
+      MUMBLE_ICE: 127.0.0.1:6566
+      MUMBLE_ICE_SECRET: local
+      MEDIA_FILES: ${MEDIA_FILES:-off}
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes: ["media:/data"]
+
+  # mumh5 in the browser, built from a checkout next to this one: --profile web
+  web:
+    profiles: [web]
+    build: { context: "${MUMH5_DIR:-../../../mumh5}" }
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      MUMH5_HOST: 127.0.0.1
+      MUMH5_PORT: "18480"
+      MUMH5_SERVERS: 127.0.0.1:64766=Local test server
+      MUMH5_DEFAULT_SERVER: 127.0.0.1:64766
+      MUMH5_ALLOW_PRIVATE: "1"
+      MUMH5_STUN_BIND: 127.0.0.1
+      MUMH5_STUN_PORT: "18481"
+      MUMH5_TURN_IP: 127.0.0.1
+      MUMH5_ADDONS: /addons
+      MUMH5_ADDONS_URL: http://addons.localhost:18480
+    volumes: ["${ADDONS_DIR:-./addons}:/addons:ro"]
+
+volumes:
+  mumble:
+  media:
