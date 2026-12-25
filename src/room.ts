@@ -130,7 +130,7 @@ export class Room {
   report(session: number, itemId: string, r: Report): void {
     const item = this.player.current;
     if (!item || item.id !== itemId || item.source.type !== 'addon' || this.clock?.item !== itemId) return;
-    if (r.live && !item.live) {
+    if (r.live && !item.live && this.clock.agreeLive(session, this.listening)) {
       item.live = true;
       item.duration = null;
       this.clock.endless();
@@ -165,8 +165,7 @@ export class Room {
     const input: Input = source.type === 'file' ? { type: 'file', path: this.shared.store.filePath(source.file) }
       : { type: 'net', url: source.url };
     try {
-      const streams = await this.shared.prober.streams(input);
-      const jpeg = await this.shared.prober.art(input, streams);
+      const jpeg = await this.shared.prober.cover(input);
       if (!jpeg || this.gone) return;
       const id = newId();
       const file = this.shared.store.artPath(id);
@@ -203,8 +202,9 @@ export class Room {
   get listening(): number { return [...this.listeners].filter(l => l.connected).length; }
 
   add(peer: Listener): void { this.listeners.add(peer); }
-  remove(peer: Listener): void {
+  remove(peer: Listener, session: number): void {
     if (!this.listeners.delete(peer)) return;
+    this.clock?.forget(session);
     if (!this.listeners.size) this.pacer.clear();
     this.player.refresh();
   }

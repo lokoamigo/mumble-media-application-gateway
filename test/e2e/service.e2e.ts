@@ -353,6 +353,22 @@ try {
   await until(() => ear.states.get(a)?.item?.addon?.key === `${origin!.url}/live/index.m3u8`, 'the station behind the file');
   await ear.ask('report', { item: ear.states.get(a)!.item!.id, ready: true });
   await until(() => ear.states.get(a)?.status === 'playing', 'the clock');
+  // One person who comes back again and again does not become most of the listeners
+  await timer.ask('queue.add', { channel: a, addon, titles, play: true });
+  const long = (await until(() => { const i = ear.states.get(a)?.item; return i?.addon?.id === addon.id ? i : null; }, 'the title for an add-on')).id;
+  await timer.ask('join', { channel: a, routes: [] });
+  await ear.ask('report', { item: long, ready: true, duration: 200 });
+  for (let i = 0; i < 3; i++) {
+    const again = await mumble(`again-${tag}`);
+    again.move(a);
+    const guest = await new MediaClient(again).connect();
+    await until(() => guest.states.get(a)?.listeners === 2 && guest.states.get(a)?.item?.id === long, 'the guest to be in the channel');
+    await guest.ask('join', { channel: a, routes: [] });
+    await guest.ask('report', { item: long, ready: true, duration: 1 });
+    again.leave();
+    await until(() => guest.closed && ear.states.get(a)?.listeners === 2, 'the guest to be gone');
+  }
+  assert.deepEqual([ear.states.get(a)?.item?.id, ear.states.get(a)?.item?.duration], [long, 200]);
   await timer.control(a, 'stop');
   await stopService();
   await startService();

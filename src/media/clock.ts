@@ -17,6 +17,9 @@ export class ClockRun implements Run {
   private started = false;
   private done = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  /** Whether the length was there before anyone reported one */
+  private readonly known: boolean;
+  private readonly lives = new Set<number>();
   private readonly durations = new Map<number, number>();
   private readonly ready = new Set<number>();
   private readonly failed = new Set<number>();
@@ -25,6 +28,7 @@ export class ClockRun implements Run {
   constructor(item: string, duration: number | null, live: boolean, audience: number, position: () => number, on: Pick<RunHandlers, 'started' | 'ended'>) {
     this.item = item;
     this.duration = duration;
+    this.known = duration != null;
     this.live = live;
     this.position = position;
     this.on = on;
@@ -68,14 +72,26 @@ export class ClockRun implements Run {
     if (r.ready) { this.ready.add(session); this.failed.delete(session); if (this.started) this.schedule(); else this.start(); }
     if (r.duration == null) return null;
     this.durations.set(session, r.duration);
-    // The middle one, so that a single wrong report does not end the title for everyone
+    // The middle one, once most have answered, so that a single wrong report does not end the title
+    // for everyone. Until then a known length stays, and of unknown ones the longest counts.
     const sorted = [...this.durations.values()].sort((a, b) => a - b);
-    const middle = sorted[sorted.length >> 1];
+    const most = sorted.length * 2 > audience;
+    if (!most && this.known) return null;
+    const middle = most ? sorted[sorted.length >> 1] : Math.max(sorted.at(-1)!, this.duration ?? 0);
     if (this.duration != null && Math.abs(this.duration - middle) < 1) return null;
     this.duration = middle;
     this.schedule();
     return middle;
   }
+
+  /** Whether a report of a live stream counts: a known length is only given up when most say so. */
+  agreeLive(session: number, audience: number): boolean {
+    this.lives.add(session);
+    return this.duration == null || this.lives.size * 2 > audience;
+  }
+
+  /** Who left no longer counts, or one person who comes back again and again would make up most of the listeners. */
+  forget(session: number): void { for (const said of [this.durations, this.lives, this.failed]) said.delete(session); }
 
   /** A live stream has no length. */
   endless(): void { this.duration = null; this.live = true; if (this.started) this.schedule(); else this.start(); }

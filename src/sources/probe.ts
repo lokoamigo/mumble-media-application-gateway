@@ -6,13 +6,15 @@ import { childEnv, inputArgs, run, type Input } from '../media/ffmpeg.ts';
 import { radioSource, type Media } from '../model.ts';
 import type { NetGuard } from '../net/guard.ts';
 import { get, peek } from '../net/http.ts';
-import { isHls, isOneStation, parsePlaylist, type Entry } from './playlist.ts';
+import { firstVariant, isHls, isOneStation, parsePlaylist, type Entry } from './playlist.ts';
 
 export interface Streams { audio: number | null; video: number | null; cover: number | null; duration: number | null; title: string; artist: string }
 
 /** How to play something right now. `clock`: the clients play it, this service only keeps the time. */
 export interface Resolved { input: 'net' | 'file' | 'clock'; url: string; live: boolean; streams: Streams }
 
+const MAX_COVERS = 2;
+const MAX_WAITING = 100;
 const PEEK = 64 * 1024;
 const LIST = 1024 * 1024; // a station that can be rewound for hours has a long list
 function decodeText(bytes: Buffer): string {
@@ -52,6 +54,8 @@ export class Prober {
   private readonly config: Config;
   private readonly guard: NetGuard;
   private readonly proxy: string;
+  private covers = 0;
+  private readonly waiting: (() => void)[] = [];
   constructor(config: Config, guard: NetGuard, proxy: string) { this.config = config; this.guard = guard; this.proxy = proxy; }
 
   async streams(input: Input): Promise<Streams> {
@@ -131,24 +135,36 @@ export class Prober {
       return { name: station, resolved: { input: 'net', url, live, streams } };
     }
     const list = text && (listType || text.length < PEEK) ? parsePlaylist(text, url) : null;
-    if (list) return { name: '', list };
+    if (list) return { name: '', list: list.filter(e => this.fetchable(e.url)) };
     if (/^text\/html/.test(type)) throw new MediaError('unsupported', 'A web page, not a medium');
     if (!this.config.files) throw new MediaError('files-off');
     const streams = await this.streams({ type: 'net', url });
     return { name: '', resolved: { input: 'net', url, live: false, streams } };
   }
 
+  private fetchable(url: string): boolean { try { this.guard.parse(url); return true; } catch { return false; } }
+
   /** Whether an HLS playlist is still being written, looking at the first one behind a list of qualities. */
   private async onAir(url: string): Promise<boolean> {
     const read = async (href: string) => (await peek(await get(this.guard, href), LIST)).toString('utf8');
     let text = await read(url);
     if (/^#EXT-X-STREAM-INF/m.test(text)) {
-      const first = /^#EXT-X-STREAM-INF.*\r?\n(?:#.*\r?\n)*([^#\r\n]+)/m.exec(text)?.[1].trim();
+      const first = firstVariant(text);
       if (!first) throw new MediaError('unsupported');
       text = await read(new URL(first, url).href);
     }
     // The end of a long recording may be behind what was read
     return /^#EXTINF/m.test(text) && !/^#EXT-X-(ENDLIST|PLAYLIST-TYPE:\s*VOD)/m.test(text) && text.length < LIST;
+  }
+
+  /** The cover of a medium, or null. A few at a time for everyone together: adding titles is quick, and each look is two processes. */
+  async cover(input: Input): Promise<Buffer | null> {
+    if (this.covers >= MAX_COVERS) {
+      if (this.waiting.length >= MAX_WAITING) return null;
+      await new Promise<void>(resolve => this.waiting.push(resolve)); // takes over the place of the one that ended
+    } else this.covers++;
+    try { return await this.art(input, await this.streams(input)); }
+    finally { const next = this.waiting.shift(); if (next) next(); else this.covers--; }
   }
 
   /** A small JPEG from the cover inside the file, or from the picture of a video. */

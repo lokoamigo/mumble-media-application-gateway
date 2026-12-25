@@ -54,7 +54,7 @@ flowchart TB
 ```
 
 - `sources/`: finds out what an address is (headers, playlist parsing, ffprobe for files), without trusting its extension.
-- `net/`: every outgoing connection goes through `guard.ts`, which resolves the name, refuses private, loopback, link-local and other special ranges, and connects to exactly the address it checked. ffmpeg has no network access of its own choosing: it gets a loopback proxy with a password that applies the same check to each request, redirects and HLS segments included.
+- `net/`: every outgoing connection goes through `guard.ts`, which resolves the name, refuses private, loopback, link-local and other special ranges, and connects to exactly the address it checked. ffmpeg has no network access of its own choosing: it gets a loopback proxy with a password that applies the same check to each request, redirects and HLS segments included. It may only speak plain HTTP to that proxy, which does TLS itself (`secure.ts`), since the protocols ffmpeg needs for HTTPS would let a playlist connect past the proxy.
 - `media/pipeline.ts`: ffmpeg writes Opus and VP8 (or H.264) as RTP to loopback. `RtpJoiner` keeps sequence numbers and timestamps continuous when a new run starts, so a title change or a seek needs no new connection.
 
 ## From the source to the listener

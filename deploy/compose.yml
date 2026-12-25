@@ -14,5 +14,9 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     init: true
+    # ffmpeg reads files from strangers. Raise the memory for many channels with video
+    mem_limit: 4g
+    pids_limit: 512
+    cpu_shares: 512 # Murmur goes first when the processor is busy
 volumes:
   media-data:

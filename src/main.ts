@@ -16,7 +16,7 @@ const log = logger('main');
 
 async function main(config: Config): Promise<void> {
   const store = new Store(config.dataDir);
-  const guard = new NetGuard(config.allowHosts);
+  const guard = new NetGuard(config.allowHosts, config.publicIps);
   const proxy = await startProxy(guard);
   const prober = new Prober(config, guard, proxy.url);
   const mumble = new Mumble(config.ice);
