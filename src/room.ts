@@ -202,8 +202,9 @@ export class Room {
   get listening(): number { return [...this.listeners].filter(l => l.connected).length; }
 
   add(peer: Listener): void { this.listeners.add(peer); }
-  remove(peer: Listener): void {
+  remove(peer: Listener, session: number): void {
     if (!this.listeners.delete(peer)) return;
+    this.clock?.forget(session);
     if (!this.listeners.size) this.pacer.clear();
     this.player.refresh();
   }

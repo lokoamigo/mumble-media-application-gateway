@@ -164,4 +164,23 @@ test('one listener cannot end a title or make it endless', t => {
   assert.equal(unknown.report(1, { duration: 1 }, 5), 1);
   assert.equal(unknown.report(2, { duration: 200 }, 5), 200);
   known.stop(); unknown.stop();
+
+  // Coming back under a new session does not make one person several
+  const again = clock(300);
+  for (let session = 1; session <= 5; session++) {
+    assert.equal(again.report(session, { ready: true, duration: 1 }, 5), null);
+    assert.equal(again.agreeLive(session, 5), false);
+    again.forget(session);
+  }
+  again.stop();
+  const learned = clock(null);
+  assert.equal(learned.report(1, { ready: true, duration: 200 }, 5), 200);
+  learned.forget(1);
+  assert.equal(learned.report(2, { duration: 1 }, 5), null, 'the length stays when the one who reported it left');
+  learned.stop();
+  let ended = false;
+  const failing = new ClockRun('x', 300, false, 5, () => 0, { started() {}, ended() { ended = true; } });
+  for (let session = 1; session <= 5; session++) { failing.report(session, { failed: true }, 5); failing.forget(session); }
+  assert.equal(ended, false);
+  failing.stop();
 });

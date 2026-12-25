@@ -77,7 +77,7 @@ export class ClockRun implements Run {
     const sorted = [...this.durations.values()].sort((a, b) => a - b);
     const most = sorted.length * 2 > audience;
     if (!most && this.known) return null;
-    const middle = most ? sorted[sorted.length >> 1] : sorted.at(-1)!;
+    const middle = most ? sorted[sorted.length >> 1] : Math.max(sorted.at(-1)!, this.duration ?? 0);
     if (this.duration != null && Math.abs(this.duration - middle) < 1) return null;
     this.duration = middle;
     this.schedule();
@@ -89,6 +89,9 @@ export class ClockRun implements Run {
     this.lives.add(session);
     return this.duration == null || this.lives.size * 2 > audience;
   }
+
+  /** Who left no longer counts, or one person who comes back again and again would make up most of the listeners. */
+  forget(session: number): void { for (const said of [this.durations, this.lives, this.failed]) said.delete(session); }
 
   /** A live stream has no length. */
   endless(): void { this.duration = null; this.live = true; if (this.started) this.schedule(); else this.start(); }

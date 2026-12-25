@@ -625,7 +625,7 @@ export class Service {
     c.listening = null;
     l.peer.close(reason);
     l.revoke();
-    l.room.remove(l.peer);
+    l.room.remove(l.peer, c.session);
     if (tell) c.send({ t: 'ended', id: l.id, channel: l.room.id, reason });
   }
 

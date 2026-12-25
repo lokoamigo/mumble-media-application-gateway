@@ -12,4 +12,4 @@ Titles that an add-on in the clients plays, in the same queue: the server keeps 
 
 `deploy/local` starts a Mumble server, this service and mumh5 in the browser on one computer, for trying it out.
 
-Security: malformed requests and answers of media servers no longer end the service, long playlists no longer block it, and ffmpeg can only reach the network through the guarded proxy, which now does TLS and checks certificates. The public addresses of the machine itself are refused unless they are in `MEDIA_ALLOW_HOSTS`. Cover lookups and playlists have limits, and one listener can no longer cut a title short.
+Security: malformed requests and answers of media servers no longer end the service, long playlists no longer block it, and ffmpeg can only reach the network through the guarded proxy, which now does TLS and checks certificates. The public addresses of the machine itself are refused unless they are in `MEDIA_ALLOW_HOSTS`. Cover lookups and playlists have limits, and one listener can no longer cut a title short, not even by coming back under new sessions.
