@@ -218,7 +218,6 @@ export class Player {
     if (this.status === 'stopped' && !this.error) return;
     this.finish();
     this.error = null;
-    this.doc.volume = Math.min(this.doc.settings.defaultVolume, this.doc.settings.maxVolume);
     this.touch(true);
   }
 
@@ -259,7 +258,6 @@ export class Player {
     this.touch(true);
   }
 
-  setVolume(value: number): void { this.doc.volume = Math.round(Math.min(Math.max(0, value), this.doc.settings.maxVolume)); this.touch(); }
   setRepeat(mode: ChannelDoc['repeat']): void { this.doc.repeat = mode; this.touch(); }
   setShuffle(on: boolean): void { this.doc.shuffle = on; this.bag = []; this.history = []; this.touch(); }
 

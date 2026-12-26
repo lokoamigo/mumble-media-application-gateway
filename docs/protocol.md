@@ -63,7 +63,7 @@ Requests carry a number `n` and are answered with `{"t":"re","n","ok":true,"resu
 | `view` | `video` | |
 | `leave` | | |
 | `play` `pause` `stop` `next` `previous` `jump` `seek` | `channel`, `rev` (= `playRev`), `item` / `position` | control |
-| `volume` `repeat` `shuffle` | `channel`, `value` / `mode` / `on` | control |
+| `repeat` `shuffle` | `channel`, `mode` / `on` | control |
 | `queue.get` `queue.add` `queue.remove` `queue.move` `queue.clear` | `url`, `media` or `addon` with `titles`, `play`; `item`; `to`, `rev` (= `queueRev`) | listen to read, queue to change, source for a new `url` or `titles`, control for `play` |
 | `library.get` `library.add` `library.edit` `library.remove` | `url`, `title` or `addon` with `titles`; `item`, `favorite` | listen to read, source to change |
 | `playlist.create` `rename` `remove` `add` `take` `move` `load` | `playlist`, `name`, `fromQueue`, `media`, `item`, `to`, `rev` (= `libraryRev`), `replace`, `play` | queue |
@@ -88,7 +88,9 @@ sequenceDiagram
 
 ### State of a channel
 
-`id`, `rights {listen, control, queue, source, manage}` (of this person), `allow {audio, video, external, addons}`, `rev`, `playRev`, `queueRev`, `libraryRev`, `status` (`stopped`, `playing`, `paused`, `buffering`), `error`, `item {id, title, artist, kind, live, duration, art, addon}`, `position` (seconds, when sent), `seekable`, `volume`, `maxVolume` (percent), `repeat`, `shuffle`, `queueLength`, `listeners`, `viewers`.
+`id`, `rights {listen, control, queue, source, manage}` (of this person), `allow {audio, video, external, addons}`, `rev`, `playRev`, `queueRev`, `libraryRev`, `status` (`stopped`, `playing`, `paused`, `buffering`), `error`, `item {id, title, artist, kind, live, duration, art, addon}`, `position` (seconds, when sent), `seekable`, `repeat`, `shuffle`, `queueLength`, `listeners`, `viewers`.
+
+The volume is each listener's own and never reaches the service. `volume` and `maxVolume` are still sent, always 100, for clients from when there was one for everyone.
 
 `rights` are for showing the right buttons. The service checks each request again.
 

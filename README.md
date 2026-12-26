@@ -32,7 +32,7 @@ More drawings are in the [architecture](docs/architecture.md), the [protocol](do
 
 - **Radio**: Icecast, SHOUTcast, live HLS, and M3U and PLS lists of stations; played by each client
 - **Add-ons in the client**: titles that an add-on of mumh5 plays, in the same queue; the service keeps the time for all of them and never touches the media
-- **Per channel**: queue, library, favorites, playlists, repeat, shuffle, volume limit, and who may listen, control, queue, add sources and manage, by Mumble group or permission
+- **Per channel**: queue, library, favorites, playlists, repeat, shuffle, and who may listen, control, queue, add sources and manage, by Mumble group or permission
 
 With `MEDIA_FILES=on` also:
 

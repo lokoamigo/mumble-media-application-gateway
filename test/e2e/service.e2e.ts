@@ -166,7 +166,7 @@ try {
   await assert.rejects(one.ask('settings.get', { channel: a }), { code: 'denied' });
   await assert.rejects(one.ask('settings.set', { channel: a, settings: { enabled: true } }), { code: 'denied' });
   assert.equal((await boss.ask('settings.get', { channel: a })).enabled, false);
-  await boss.ask('settings.set', { channel: a, settings: { enabled: true, defaultVolume: 60 } });
+  await boss.ask('settings.set', { channel: a, settings: { enabled: true } });
   await until(() => one.states.has(a) && boss.states.has(a), 'the player to appear');
   assert.equal(one.states.has(b), false, 'only in that channel');
   assert.deepEqual(one.states.get(a)!.rights, { listen: true, control: false, queue: false, source: false, manage: false });
@@ -187,7 +187,7 @@ try {
   await boss.ask('queue.add', { channel: a, url: film, play: true });
   await until(() => one.states.get(a)?.status === 'playing', 'the film to play');
   const s = one.states.get(a)!;
-  assert.deepEqual([s.item?.title, s.item?.kind, s.item?.live, Math.round(s.item!.duration!), s.seekable, s.volume], ['Test film', 'video', false, 40, true, 60]);
+  assert.deepEqual([s.item?.title, s.item?.kind, s.item?.live, Math.round(s.item!.duration!), s.seekable], ['Test film', 'video', false, 40, true]);
   assert.equal(s.item?.url, undefined, 'addresses only for those who may add them');
   const l1 = await one.listen(a, 'direct');
   const l2 = await two.listen(a, MUMPEER_API ? 'relay' : 'direct');
@@ -315,11 +315,9 @@ try {
   await until(() => two.ended.includes('left-channel'), 'listening to end');
   await assert.rejects(two.ask('join', { channel: a, routes: ['direct'] }), { code: 'not-in-channel' });
   // Someone who may control by a rule for their certificate
-  await boss2.ask('settings.set', { channel: a, settings: { rules: { control: [`$${u1.identity.hash}`] }, maxVolume: 50 } });
+  await boss2.ask('settings.set', { channel: a, settings: { rules: { control: [`$${u1.identity.hash}`] } } });
   await until(() => one.states.get(a)?.rights.control, 'the new right');
-  assert.equal(one.states.get(a)?.volume, 50);
-  await one.ask('volume', { channel: a, value: 99 });
-  await until(() => one.states.get(a)?.volume === 50, 'the limit');
+  await assert.rejects(one.ask('volume', { channel: a, value: 20 }), 'nobody sets the volume of others');
   await one.control(a, 'pause');
   step('rights follow the channel and its rules');
 
@@ -329,7 +327,7 @@ try {
   await startService();
   const later = await new MediaClient(admin).connect();
   await until(() => later.states.has(a), 'the player after a restart');
-  assert.equal(later.states.get(a)!.maxVolume, 50);
+  assert.deepEqual((await later.ask('settings.get', { channel: a })).rules.control, [`$${u1.identity.hash}`]);
   assert.equal((await later.ask('library.get', { channel: a })).playlists[0].id, list);
   step('settings and lists survive a restart');
 
