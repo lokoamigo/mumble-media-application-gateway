@@ -268,7 +268,9 @@ export class Player {
   private queueChanged(): void { this.queueRev++; this.touch(); }
 
   add(items: QueueItem[], play: boolean): void {
-    this.doc.queue.push(...items);
+    // Played now, they go in behind the current item: at the end, everything in between would be skipped
+    const at = play ? this.doc.queue.findIndex(i => i.id === this.doc.current) + 1 : this.doc.queue.length;
+    this.doc.queue.splice(at, 0, ...items);
     this.queueRev++;
     if (play && items[0]) this.jump(items[0].id);
     else this.touch();
