@@ -139,6 +139,28 @@ test('a live stream is tried again a limited number of times', async t => {
   assert.equal(runs.length, 7);
 });
 
+test('titles added to play now go in behind the current one, and the rest still follows', async () => {
+  const { player, doc, runs, h, started } = setup(3);
+  const ids = () => doc.queue.map(i => i.id).join(' ');
+  const more = (...names: string[]) => names.map(id => ({ ...doc.queue[0], id }));
+  player.play(); await started();
+  player.add(more('last'), false);
+  assert.equal(ids(), 'i0 i1 i2 last');
+  player.add(more('a', 'b'), true);
+  assert.equal(ids(), 'i0 a b i1 i2 last');
+  assert.equal(player.current?.id, 'a');
+  const order = ['a'];
+  for (let i = 0; i < 4; i++) { await started(); h.now += 100000; runs.at(-1)!.on.ended(true, 'end'); order.push(player.current!.id); }
+  assert.equal(order.join(' '), 'a b i1 i2 last');
+});
+
+test('played now in a queue that never started, they come before it', () => {
+  const { player, doc } = setup(2);
+  player.add([{ ...doc.queue[0], id: 'a' }], true);
+  assert.equal(doc.queue.map(i => i.id).join(' '), 'a i0 i1');
+  assert.equal(player.current?.id, 'a');
+});
+
 test('removing the current item goes on with the next', async () => {
   const { player, doc, started } = setup();
   player.play(); await started();
