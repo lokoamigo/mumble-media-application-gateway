@@ -221,7 +221,6 @@ export class Room {
   /** The player was switched off, or what it may play changed. */
   settingsChanged(): void {
     const { settings } = this.doc;
-    this.doc.volume = Math.min(this.doc.volume, settings.maxVolume);
     if (!settings.enabled) { this.player.stop(); this.endListeners('disabled'); }
     else if (this.player.current && this.refuses(this.player.current)) this.player.stop();
     this.player.refresh();

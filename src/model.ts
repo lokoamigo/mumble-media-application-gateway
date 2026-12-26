@@ -14,8 +14,6 @@ export interface Settings {
   video: boolean;
   external: boolean;      // addresses on the internet; without it only uploaded files play
   addons: boolean;        // titles that an add-on in each client plays
-  defaultVolume: number;  // 0 to 100, what a new session starts with
-  maxVolume: number;
   rules: Rules;
 }
 
@@ -46,7 +44,6 @@ export type Repeat = 'off' | 'one' | 'all';
 
 export interface ChannelDoc {
   settings: Settings;
-  volume: number;
   repeat: Repeat;
   shuffle: boolean;
   queue: QueueItem[];
@@ -59,12 +56,12 @@ export interface ChannelDoc {
 }
 
 export const defaultSettings = (): Settings => ({
-  enabled: false, audio: true, video: true, external: true, addons: true, defaultVolume: 70, maxVolume: 100,
+  enabled: false, audio: true, video: true, external: true, addons: true,
   rules: { listen: ['all'], control: ['perm:MuteDeafen'], queue: ['perm:MuteDeafen'], source: ['perm:MuteDeafen'], manage: ['perm:Write'] }
 });
 
 export const emptyDoc = (): ChannelDoc => ({
-  settings: defaultSettings(), volume: 70, repeat: 'off', shuffle: false, queue: [], current: null, position: 0, library: [], playlists: []
+  settings: defaultSettings(), repeat: 'off', shuffle: false, queue: [], current: null, position: 0, library: [], playlists: []
 });
 
 export type Status = 'stopped' | 'playing' | 'paused' | 'buffering';

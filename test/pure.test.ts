@@ -192,6 +192,16 @@ test('saved titles of an unknown kind are left out', () => {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('the volume for everyone that older builds saved is dropped', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'mmag-store-'));
+  try {
+    const store = new Store(dir), base = emptyDoc();
+    store.save({ id: 1, name: 'a', parent: 0, doc: { ...base, volume: 20, settings: { ...base.settings, enabled: true, defaultVolume: 60, maxVolume: 50 } } as any });
+    assert.deepEqual(store.load(true)[0].doc, { ...base, settings: { ...base.settings, enabled: true } });
+    store.close();
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('without files what needs them is put aside, and comes back', () => {
   const m = (id: string, source: object, over = {}) => ({ id, source, title: id, artist: '', kind: 'audio', live: false, duration: null, art: null, probed: true, by: 'x', ...over });
   const file = m('file', { type: 'file', file: 'f' }), url = m('url', { type: 'url', url: 'http://x/a.mp3' }), entry = m('entry', { type: 'url', url: 'http://x/b' }, { probed: false });

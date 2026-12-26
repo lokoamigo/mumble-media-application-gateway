@@ -76,8 +76,8 @@ test('commands made for an earlier state are refused', async () => {
   assert.throws(() => player.check(seen), { code: 'stale' });
   player.check(player.playRev);
   const now = player.playRev;
-  player.setVolume(10);
-  player.check(now); // the volume does not make a Next obsolete
+  player.setRepeat('all');
+  player.check(now); // repeat does not make a Next obsolete
 });
 
 test('shuffle plays everything once and goes back the way it came', async () => {
@@ -149,11 +149,4 @@ test('removing the current item goes on with the next', async () => {
   assert.equal(player.status, 'stopped');
   assert.equal(doc.current, null);
   assert.throws(() => player.play(), { code: 'empty' });
-});
-
-test('the volume stays under the limit', () => {
-  const { player, doc } = setup();
-  doc.settings.maxVolume = 50;
-  player.setVolume(90);
-  assert.equal(doc.volume, 50);
 });
