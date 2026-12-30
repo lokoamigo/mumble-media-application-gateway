@@ -42,6 +42,7 @@ async function main(config: Config): Promise<void> {
     catch (e) { log.error(errorText(e)); void stop(1); }
   };
   mumble.onDown = () => service.onDown();
+  mumble.watched = () => service.rooms.keys();
 
   const server = createServer(config, service, store);
   server.on('error', e => { log.error(errorText(e)); void stop(1); });

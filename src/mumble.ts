@@ -1,5 +1,6 @@
 // The view of the Mumble server through Ice. Ice for JavaScript cannot take callbacks from
-// Murmur (it opens no listening endpoint), so users and channels are polled once a second.
+// Murmur (it opens no listening endpoint), so users are polled once a second. The list of
+// channels always brings their whole descriptions, pictures included, so it is read less often.
 import { createHash } from 'node:crypto';
 import type { Config } from './config.ts';
 import { MediaError } from './errors.ts';
@@ -9,6 +10,7 @@ import type { ChannelAccess } from './access.ts';
 
 const log = logger('mumble');
 const POLL = 1000;
+const CHANNELS_AGE = 10000;
 const ACCESS_AGE = 8000;
 /** Without an answer for this long nobody's rights can be checked, so everything ends. */
 const DOWN_AFTER = 10000;
@@ -17,6 +19,8 @@ export interface Snapshot { users: Map<number, IceUser>; channels: Map<number, I
 
 export interface MumbleView {
   readonly snapshot: Snapshot | null;
+  /** A channel, even one added after the list in the snapshot was read. */
+  channel(id: number): Promise<IceChannel | undefined>;
   access(session: number, channel: number, fresh?: boolean): Promise<ChannelAccess>;
   certHash(session: number): Promise<string>;
   message(session: number, text: string): Promise<void>;
@@ -26,6 +30,8 @@ export class Mumble implements MumbleView {
   snapshot: Snapshot | null = null;
   onSnapshot: (s: Snapshot) => void = () => {};
   onDown: () => void = () => {};
+  /** Channels that every poll looks for, because Mumble gives the number of a deleted one to the next. */
+  watched: () => Iterable<number> = () => [];
   private readonly config: Config['ice'];
   private ice: Communicator | null = null;
   private server: ServerPrx | null = null;
@@ -33,6 +39,7 @@ export class Mumble implements MumbleView {
   private lastOk = 0;
   private stopped = false;
   private said = '';
+  private channels: { at: number; value: Promise<Map<number, IceChannel>> } | null = null;
   private permissions = new Map<string, { at: number; value: Promise<number> }>();
   private groups = new Map<number, { at: number; value: Promise<Map<string, Set<number>>> }>();
 
@@ -52,20 +59,22 @@ export class Mumble implements MumbleView {
   private async poll(): Promise<void> {
     try {
       const server = await this.connect();
-      const [users, channels] = await Promise.all([server.getUsers(), server.getChannels()]);
+      const users = new Map(await server.getUsers());
+      const channels = await this.list(server, await this.listFits(server, users) ? CHANNELS_AGE : 0);
       if (this.stopped) return;
       if (!this.snapshot) log.info(`connected; ${channels.size} channels, ${users.size} users`);
       this.said = '';
       this.lastOk = Date.now();
       const now = Date.now();
       for (const [k, v] of this.permissions) if (now - v.at > ACCESS_AGE) this.permissions.delete(k);
-      this.snapshot = { users: new Map(users), channels: new Map(channels) };
+      this.snapshot = { users, channels };
       this.onSnapshot(this.snapshot);
     } catch (e) {
       const text = iceError(e);
       if (text !== this.said) log.warn(`no answer over Ice: ${text}`);
       this.said = text;
       this.server = null;
+      this.channels = null;
       if (this.snapshot && Date.now() - this.lastOk > DOWN_AFTER) {
         this.snapshot = null;
         this.permissions.clear();
@@ -76,9 +85,28 @@ export class Mumble implements MumbleView {
     if (!this.stopped) this.timer = setTimeout(() => void this.poll(), POLL);
   }
 
+  /** The list of channels, read again if it is older than `age`. */
+  private list(server: ServerPrx, age: number): Promise<Map<number, IceChannel>> {
+    if (!this.channels || Date.now() - this.channels.at >= age) this.channels = { at: Date.now(), value: server.getChannels().then(c => new Map(c)) };
+    return this.channels.value;
+  }
+
+  /** Whether everyone's channel is on the list and the watched ones still exist. */
+  private async listFits(server: ServerPrx, users: Map<number, IceUser>): Promise<boolean> {
+    const list = await this.channels?.value;
+    if (!list || ![...users.values()].every(u => list.has(u.channel))) return false;
+    return Promise.all([...this.watched()].map(id => server.getACL(id))).then(() => true, () => false);
+  }
+
   private need(): ServerPrx {
     if (!this.server || !this.snapshot) throw new MediaError('mumble-down');
     return this.server;
+  }
+
+  async channel(id: number): Promise<IceChannel | undefined> {
+    const server = this.need();
+    try { return this.snapshot!.channels.get(id) ?? (await this.list(server, POLL)).get(id); }
+    catch (e) { throw new MediaError('mumble-down', iceError(e)); }
   }
 
   async access(session: number, channel: number, fresh = false): Promise<ChannelAccess> {
