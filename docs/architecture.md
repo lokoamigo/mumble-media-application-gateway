@@ -22,7 +22,7 @@ flowchart TB
   client["mumh5"]
   web["Web addresses"]
   subgraph gw["mumble-media-application-gateway"]
-    mumble["mumble.ts<br/>users, channels, ACLs, every second"]
+    mumble["mumble.ts<br/>users every second, channels, ACLs"]
     server["server.ts<br/>HTTP and WebSocket"]
     service["service.ts<br/>clients, tickets, requests"]
     access["access.ts<br/>rights of a person in a channel"]

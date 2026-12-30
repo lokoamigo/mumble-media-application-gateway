@@ -44,7 +44,7 @@ test('malformed requests are refused and the service goes on', async t => {
   const user = { session: 1, userid: -1, name: 'guest', channel: 0, identity: `mumh5-media:1:${'a'.repeat(32)}`, address: new Uint8Array() };
   const snapshot = { users: new Map([[1, user]]), channels: new Map([[0, { id: 0, name: 'Root', parent: -1 }]]) };
   const mumble = {
-    snapshot, access: async () => ({ channelId: 0, permissions: 0, groups: new Map() }), certHash: async () => '',
+    snapshot, channel: async (id: number) => snapshot.channels.get(id), access: async () => ({ channelId: 0, permissions: 0, groups: new Map() }), certHash: async () => '',
     message: async (_: number, text: string) => give(JSON.parse(Buffer.from(text.slice(TICKET_PREFIX.length), 'base64url').toString()).ticket)
   };
   const store = new Store(dir), service = new Service(config, mumble, null, store, { proxy: '', prober: {} as Prober });

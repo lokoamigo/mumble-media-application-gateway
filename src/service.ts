@@ -148,7 +148,7 @@ export class Service {
 
   private async rights(c: Client, channel: number, fresh = true): Promise<Rights> {
     const user = this.userOf(c);
-    if (!user || !this.mumble.snapshot?.channels.has(channel)) return NO_RIGHTS;
+    if (!user || !await this.mumble.channel(channel)) return NO_RIGHTS;
     const rules = this.rooms.get(channel)?.doc.settings.rules ?? emptyDoc().settings.rules;
     const access = await this.mumble.access(c.session, channel, fresh);
     // A certificate is only looked up when a rule names one
@@ -520,9 +520,10 @@ export class Service {
     if (!rights.manage) throw new MediaError('denied');
     const user = this.userOf(c)!;
     const mayDelegate = user.userid === 0 || ((await this.mumble.access(c.session, channel)).permissions & 1) !== 0;
+    const ch = await this.mumble.channel(channel);
+    // Nothing may wait from here to addRoom, or two requests at once would both add the room
     let room = this.rooms.get(channel);
     if (type === 'settings.set') {
-      const ch = this.mumble.snapshot?.channels.get(channel);
       if (!ch) throw new MediaError('gone');
       const given = m.settings as Message | undefined;
       if (!given || typeof given !== 'object') throw new MediaError('bad-request');
