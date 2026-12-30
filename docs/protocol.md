@@ -69,6 +69,8 @@ Requests carry a number `n` and are answered with `{"t":"re","n","ok":true,"resu
 | `playlist.create` `rename` `remove` `add` `take` `move` `load` | `playlist`, `name`, `fromQueue`, `media`, `item`, `to`, `rev` (= `libraryRev`), `replace`, `play` | queue |
 | `settings.get` `settings.set` | `settings` | manage; the manage rule itself only with Mumble's Write |
 
+New titles go to the end of the queue. With `play` they go in right behind the current one and start, and what was queued behind it follows them.
+
 The service sends the changed state before the answer:
 
 ```mermaid
