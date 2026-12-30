@@ -51,7 +51,9 @@ export class Store {
 
   load(files: boolean): StoredChannel[] {
     return this.db.prepare('SELECT id, name, parent, doc FROM channels').all().map(row => {
-      const saved = JSON.parse(String(row.doc)) as Partial<ChannelDoc>;
+      const saved = JSON.parse(String(row.doc)) as Partial<ChannelDoc> & { volume?: number; settings?: { defaultVolume?: number; maxVolume?: number } };
+      // Saved by builds that had a volume for everyone
+      delete saved.volume; delete saved.settings?.defaultVolume; delete saved.settings?.maxVolume;
       const base = emptyDoc();
       const settings = { ...base.settings, ...saved.settings, rules: { ...base.settings.rules, ...saved.settings?.rules } };
       return { id: Number(row.id), name: String(row.name), parent: Number(row.parent), doc: tidy({ ...base, ...saved, settings }, files) };

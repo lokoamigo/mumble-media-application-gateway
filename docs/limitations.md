@@ -11,7 +11,6 @@
 - **One sound track and no subtitles**: the first track of a file is used.
 - **Changes in Mumble take up to about a second** to have an effect (moving, permissions, new channels), because Ice callbacks cannot reach a Node client and the service polls.
 - **Group rules** know plain group names, `all`, `auth`, `in`, `out`, `$<certificate hash>` and `perm:<permission>`. Mumble's `~`, `!`, `#` and `sub,…` forms are refused instead of being misread.
-- **The shared volume is applied by the client.** The server limits the value; a manipulated client can make it louder for itself only.
 - **Live sources cannot be paused in place**: play continues with what is on air.
 - **After a restart** of the service playback is paused, not resumed, so that nothing plays without someone wanting it.
 - **One Mumble virtual server per process.** Run a second instance with another `MUMBLE_SERVER_ID` and data directory.

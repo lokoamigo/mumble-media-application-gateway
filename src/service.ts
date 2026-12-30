@@ -212,7 +212,7 @@ export class Service {
       rev: player.rev, playRev: player.playRev, queueRev: player.queueRev, libraryRev: room.libraryRev,
       status: player.status, error: player.error, item: item && this.item(item, rights),
       position: Math.round(player.position() * 1000) / 1000, seekable: !!item && !item.live && item.duration != null,
-      volume: doc.volume, maxVolume: doc.settings.maxVolume, repeat: doc.repeat, shuffle: doc.shuffle,
+      volume: 100, maxVolume: 100, repeat: doc.repeat, shuffle: doc.shuffle,
       queueLength: doc.queue.length, listeners: room.listening, viewers: room.viewers
     };
   }
@@ -311,7 +311,6 @@ export class Service {
     const room = await this.need(c, channel, 'control', true);
     const p = room.player;
     switch (type) {
-      case 'volume': return p.setVolume(check.number(m, 'value', 0, 100));
       case 'shuffle': return p.setShuffle(check.flag(m, 'on'));
       case 'repeat': {
         const mode = m.mode;
@@ -529,8 +528,6 @@ export class Service {
       if (!given || typeof given !== 'object') throw new MediaError('bad-request');
       const next = structuredClone(room?.doc.settings ?? emptyDoc().settings);
       for (const key of ['enabled', 'audio', 'video', 'external', 'addons'] as const) if (given[key] != null) next[key] = check.flag(given, key);
-      for (const key of ['defaultVolume', 'maxVolume'] as const) if (given[key] != null) next[key] = check.integer(given, key, 0, 100);
-      next.defaultVolume = Math.min(next.defaultVolume, next.maxVolume);
       if (given.rules != null) {
         const rules = given.rules as Message;
         for (const right of RIGHTS) {
@@ -542,11 +539,8 @@ export class Service {
           next.rules[right] = [...new Set(list as string[])];
         }
       }
-      const fresh = !room;
       room ??= this.addRoom(channel, ch.name, ch.parent);
-      const volume = next.defaultVolume !== room.doc.settings.defaultVolume || fresh;
       room.doc.settings = next;
-      if (volume && !room.player.active) room.doc.volume = next.defaultVolume;
       room.settingsChanged();
       room.flush();
       log.info(`${room.name}: settings changed by ${c.name}; player ${next.enabled ? 'on' : 'off'}`);

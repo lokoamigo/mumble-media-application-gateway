@@ -31,7 +31,8 @@ export interface ChannelView {
   item: ItemView | null;
   position: number;
   seekable: boolean;
-  volume: number; maxVolume: number;
+  /** Always 100: everyone sets their own volume, but clients from before that multiply by it */
+  volume: 100; maxVolume: 100;
   repeat: Repeat; shuffle: boolean;
   queueLength: number;
   listeners: number; viewers: number;
